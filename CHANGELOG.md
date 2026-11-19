@@ -1,10 +1,3 @@
-# Release 5.10.0 (unreleased):
- * Keys: Use a new holder key for every issued credential. Credentials bound to the previous single key keep working; credentials bound to a new key can't be presented after a downgrade
- * Keys: Delete a holder key once no credential is bound to it
- * Issuing: End credential review one hour after its holder key was created; credentials not kept by then are discarded
- * Issuing: Cancelling the biometric prompt for a credential's key ends the issuance, instead of continuing with a proof that needs no prompt
- * Presentation: A stored VC-JWT whose `sub` is not a `did:key` counts as not bound to a holder key, so it is only presented to requests that don't require holder binding
-
 # Release 5.9.3 (unreleased):
  * DC API: On iOS, show a snackbar once per app start when credentials can not be registered with the Digital Credentials API because access was denied, whose action opens the details with a link to the settings, instead of showing an error for every credential; credentials are registered as soon as access is allowed again
  * Android distribution: Add Google Play internal testing uploads through Fastlane to the manual publishing workflow, alongside APK artifacts, and document manual promotion to open testing, signing enrollment, CI credentials and Ruby setup for build hosts
@@ -44,6 +37,11 @@
  * Presentation: Title “Requested data” and “Available data” on the credential selection pages as the sections of the first page, and write “Requested data” in sentence case everywhere
  * Presentation: On the final page, highlight inside each credential's card that it is proven with zero knowledge (if possible), instead of a “Plain”/“Try ZK”/“Enforce ZK” badge above the card; a plain mdoc is no longer marked there
  * Credential details and presentation: Do not show whether the issuer is trusted in a banner, nor the issuer trust details (the issuer, its trust status, and the fingerprint and validity of its certificate) among the technical details, as the validation report already warns about an untrusted issuer; the credential details show “Evaluating credential…” until the report is available, instead of “Evaluating Trust…”
+ * Keys: Use a new holder key for every issued credential. Credentials bound to the previous single key keep working; credentials bound to a new key can't be presented after a downgrade
+ * Keys: Delete a holder key once no credential is bound to it
+ * Issuing: End credential review one hour after its holder key was created; credentials not kept by then are discarded
+ * Issuing: Cancelling the biometric prompt for a credential's key ends the issuance, instead of continuing with a proof that needs no prompt
+ * Presentation: A stored VC-JWT whose `sub` is not a `did:key` counts as not bound to a holder key, so it is only presented to requests that don't require holder binding
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0
