@@ -1,17 +1,16 @@
 package at.asitplus.wallet.app.common.validation
 
 import at.asitplus.wallet.app.common.SigningUiCallbacks
-import at.asitplus.wallet.app.common.keys.HolderKeyHandle
+import at.asitplus.wallet.app.common.keys.HolderKeyCleanup
 import at.asitplus.wallet.app.common.keys.HolderKeyManager
 import at.asitplus.wallet.app.common.keys.InMemoryHolderKeyFactory
 import at.asitplus.wallet.app.common.keys.PersistentHolderKeyRegistry
-import at.asitplus.wallet.app.common.keys.holderKeyThumbprint
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
 import at.asitplus.wallet.lib.data.ConstantIndex
 import data.storage.DummyDataStoreService
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -61,25 +60,26 @@ class PendingCredentialReviewTest {
     }
 
     @Test
-    fun expiresReviewAtTheHolderKeysCleanupBoundary() = runTest {
+    fun expiresUnboundReviewAfterTheCleanupGracePeriod() = runTest {
         val dataStore = DummyDataStoreService()
-        val factory = InMemoryHolderKeyFactory()
-        val registry = PersistentHolderKeyRegistry(dataStore)
-        val manager = HolderKeyManager(registry, factory, SigningUiCallbacks(), dataStore)
+        val manager = HolderKeyManager(
+            PersistentHolderKeyRegistry(dataStore),
+            InMemoryHolderKeyFactory(),
+            SigningUiCallbacks(),
+            dataStore,
+        )
         val now = Instant.fromEpochSeconds(10_000)
         var currentTime = now
         val clock = object : Clock {
             override fun now() = currentTime
         }
-        val key = factory.create("holder-review").publicKey
-        registry.put(HolderKeyHandle.Platform("holder-review", key.holderKeyThumbprint, now - 30.minutes))
         val review = PendingCredentialReview(manager, this, clock)
-        val entry = entry("review").copy(holderKeyThumbprint = key.holderKeyThumbprint)
+        val entry = entry("review")
 
         review.replace(listOf(entry))
-        assertEquals(now + 30.minutes, review.entries.value.single().expiresAt)
+        assertEquals(now + HolderKeyCleanup.DEFAULT_GRACE_PERIOD, review.entries.value.single().expiresAt)
 
-        currentTime = now + 31.minutes
+        currentTime = now + HolderKeyCleanup.DEFAULT_GRACE_PERIOD + 1.seconds
         review.expire()
         assertEquals(emptyList(), review.entries.value)
         review.clear()

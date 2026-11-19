@@ -37,11 +37,14 @@ class PendingCredentialReview(
         val prepared: PreparedCredentialStorage,
         val scheme: CredentialScheme,
         val outcome: ValidationOutcomeUi,
-        val holderKeyThumbprint: String? =
-            SubjectCredentialStore.StoreEntry.fromPreparedCredential(prepared).getOrNull()?.holderKey()?.holderKeyThumbprint,
         /** End of the holder key's cleanup grace period; set when this entry is added to the review. */
         val expiresAt: Instant? = null,
-    )
+    ) {
+        /** Thumbprint of the key bound to [prepared], or `null` when the credential has no readable holder key. */
+        val holderKeyThumbprint: String?
+            get() = SubjectCredentialStore.StoreEntry.fromPreparedCredential(prepared).getOrNull()
+                ?.holderKey()?.holderKeyThumbprint
+    }
 
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
