@@ -10,8 +10,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
-/** Creates, loads and deletes holder keys by alias; the only place that knows the keystore and the key profile. */
+/** The storage profile this backend declares in key attestations. */
+data class HolderKeyStorageProfile(
+    val keyStorage: Set<String>,
+    val userAuthentication: Set<String>,
+)
+
+/** Creates, loads and deletes holder keys by alias, and declares its key attestation profile. */
 interface HolderKeyFactory {
+    val attestationProfile: HolderKeyStorageProfile
     suspend fun create(alias: String): Signer
 
     /** `null` if there is no key under [alias]. */
@@ -25,6 +32,11 @@ interface HolderKeyFactory {
 class PlatformHolderKeyFactory(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
 ) : HolderKeyFactory {
+
+    override val attestationProfile = HolderKeyStorageProfile(
+        keyStorage = setOf("iso_18045_moderate"),
+        userAuthentication = setOf("iso_18045_moderate"),
+    )
 
     override suspend fun create(alias: String): Signer = withContext(dispatcher) {
         PlatformSigningProvider.createSigningKey(alias = alias) {

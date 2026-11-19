@@ -9,6 +9,7 @@ import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
 import at.asitplus.wallet.app.common.BuildContext
 import at.asitplus.wallet.app.common.HttpService
 import at.asitplus.wallet.app.common.data.SettingsRepository
+import at.asitplus.wallet.app.common.keys.HolderKeyFactory
 import at.asitplus.wallet.lib.oauth2.OAuth2ProtocolClient.LoadInstanceAttestationInput
 import at.asitplus.wallet.lib.oidvci.OpenId4VciClient.KeyAttestationInput
 import io.github.aakira.napier.Napier
@@ -32,6 +33,7 @@ class AttestationService(
     private val config: SettingsRepository,
     buildContext: BuildContext,
     httpService: HttpService,
+    holderKeyFactory: HolderKeyFactory,
 ) {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val httpClient = httpService.buildHttpClient()
@@ -48,7 +50,7 @@ class AttestationService(
         buildContext = buildContext,
     )
 
-    private val keyAttestationHelper = KeyAttestationHelper(config, httpClient)
+    private val keyAttestationHelper = KeyAttestationHelper(config, httpClient, holderKeyFactory)
     val bufferedInstanceAttestation = MutableStateFlow<JwsCompactTyped<JsonWebToken>?>(null)
 
     suspend fun reset() {

@@ -7,6 +7,10 @@ import at.asitplus.signum.supreme.sign.Signer
  * emulators and simulators don't provide with secure hardware.
  */
 class InMemoryHolderKeyFactory : HolderKeyFactory {
+    override val attestationProfile = HolderKeyStorageProfile(
+        keyStorage = setOf("iso_18045_moderate"),
+        userAuthentication = setOf("iso_18045_moderate"),
+    )
     private val keys = mutableMapOf<String, Signer>()
 
     /** Aliases of the keys that currently exist. */

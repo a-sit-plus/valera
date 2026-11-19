@@ -8,7 +8,7 @@ import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.KeyAttestationJwt
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.wallet.app.common.data.SettingsRepository
-import at.asitplus.wallet.app.common.keys.HolderKeyStorage
+import at.asitplus.wallet.app.common.keys.HolderKeyFactory
 import io.github.aakira.napier.Napier
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
@@ -29,6 +29,7 @@ import kotlin.time.Duration
 class KeyAttestationHelper(
     private val config: SettingsRepository,
     private val httpClient: HttpClient,
+    private val holderKeyFactory: HolderKeyFactory,
 ) {
     private fun keyAttestationEndpoint() = config.walletProviderHost.map {
         URLBuilder(it).apply {
@@ -55,8 +56,8 @@ class KeyAttestationHelper(
                     keys = keys.map { it.toJsonWebKey() },
                     proof = pop.jws.toString(),
                     nonce = nonce,
-                    keyStorage = setOf(HolderKeyStorage.KEY_STORAGE),
-                    userAuthentication = setOf(HolderKeyStorage.USER_AUTHENTICATION),
+                    keyStorage = holderKeyFactory.attestationProfile.keyStorage,
+                    userAuthentication = holderKeyFactory.attestationProfile.userAuthentication,
                     preferredKeyStorageStatusPeriod = preferredKeyStorageStatusPeriod,
                     supportedAlgorithms = supportedAlgorithms,
                 )
