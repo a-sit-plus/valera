@@ -40,13 +40,16 @@ fun platformModule() = module {
         scoped<PromptModel> { get<WalletSessionBindings>().promptModel }
         scoped<PlatformAdapter> { get<WalletSessionBindings>().platformAdapter }
         scoped<DataStoreService> { get<WalletSessionBindings>().dataStoreService }
-        scoped<at.asitplus.wallet.app.common.KeystoreService> { get<WalletSessionBindings>().keystoreService }
+        scoped<CoroutineDispatcher> { get<WalletSessionBindings>().keystoreDispatcher }
+        scoped<at.asitplus.wallet.app.common.KeystoreCapabilitiesChecker> {
+            get<WalletSessionBindings>().keystoreCapabilitiesChecker
+        }
         scoped<CoroutineScope> { get<WalletSessionBindings>().sessionCoroutineScope }
         scopedOf(::PersistentSubjectCredentialStore)
         scopedOf(::PersistentTrustListStore)
 
         scopedOf(::SigningUiCallbacks)
-        scoped<HolderKeyFactory> { get<at.asitplus.wallet.app.common.KeystoreService>().holderKeyFactory }
+        scoped<HolderKeyFactory> { get<WalletSessionBindings>().holderKeyFactory }
         scoped<HolderKeyRegistry> { PersistentHolderKeyRegistry(get()) }
         scoped {
             HolderKeyManager(

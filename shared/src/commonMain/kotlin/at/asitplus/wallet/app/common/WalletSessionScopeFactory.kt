@@ -2,6 +2,8 @@ package at.asitplus.wallet.app.common
 
 import at.asitplus.wallet.app.common.presentation.LocalPresentmentSessionCoordinator
 import data.storage.DataStoreService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.cancel
 import org.koin.core.qualifier.named
 import org.koin.mp.KoinPlatform
@@ -18,7 +20,9 @@ private fun createWalletSessionScope(
     dataStoreService: DataStoreService,
     resolveHolderKeysOnly: Boolean,
 ): SessionHandle {
-    val keystoreService = KeystoreService()
+    val keystoreDispatcher = Dispatchers.IO.limitedParallelism(1)
+    val holderKeyFactory = at.asitplus.wallet.app.common.keys.PlatformHolderKeyFactory(keystoreDispatcher)
+    val keystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher)
     val httpService = KoinPlatform.getKoin().get<HttpService>()
     registerCredentialMetadata(buildContext, dataStoreService, httpService)
     val scope = KoinPlatform.getKoin().createScope(
@@ -48,7 +52,9 @@ private fun createWalletSessionScope(
             promptModel = promptModel,
             platformAdapter = platformAdapter,
             dataStoreService = dataStoreService,
-            keystoreService = keystoreService,
+            keystoreDispatcher = keystoreDispatcher,
+            holderKeyFactory = holderKeyFactory,
+            keystoreCapabilitiesChecker = keystoreCapabilitiesChecker,
             resolveHolderKeysOnly = resolveHolderKeysOnly,
             sessionCoroutineScope = sessionCoroutineScope
         )

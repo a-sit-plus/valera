@@ -44,7 +44,7 @@ import at.asitplus.wallet.app.common.CapabilitiesData
 import at.asitplus.wallet.app.common.CapabilitiesService
 import at.asitplus.wallet.app.common.dcapi.DigitalCredentialsPermission
 import at.asitplus.wallet.app.common.IntentState
-import at.asitplus.wallet.app.common.KeystoreService
+import at.asitplus.wallet.app.common.KeystoreCapabilitiesChecker
 import at.asitplus.wallet.app.common.PlatformAdapter
 import at.asitplus.wallet.app.common.SESSION_NAME
 import at.asitplus.wallet.app.common.SessionHandle
@@ -89,6 +89,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -180,7 +181,9 @@ private fun ComposeUiTest.runEndToEndTest() {
                                 promptModel = walletDependencyProvider.promptModel,
                                 platformAdapter = walletDependencyProvider.platformAdapter,
                                 dataStoreService = walletDependencyProvider.dataStoreService,
-                                keystoreService = walletDependencyProvider.keystoreService,
+                                keystoreDispatcher = walletDependencyProvider.keystoreDispatcher,
+                                holderKeyFactory = walletDependencyProvider.holderKeyFactory,
+                                keystoreCapabilitiesChecker = walletDependencyProvider.keystoreCapabilitiesChecker,
                                 resolveHolderKeysOnly = false,
                                 sessionCoroutineScope = sessionCoroutineScope
                             )
@@ -368,11 +371,12 @@ private const val TEST_PORTRAIT_PNG =
 
 private fun createWalletDependencyProvider(platformAdapter: PlatformAdapter): WalletDependencyProvider {
     val dummyDataStoreService = DummyDataStoreService()
-    val ks = object : KeystoreService(holderKeyFactory = InMemoryHolderKeyFactory()) {
-        override suspend fun testSigner() = true
-    }
+    val keystoreDispatcher = Dispatchers.IO.limitedParallelism(1)
+    val holderKeyFactory = InMemoryHolderKeyFactory()
     return WalletDependencyProvider(
-        keystoreService = ks,
+        keystoreDispatcher = keystoreDispatcher,
+        holderKeyFactory = holderKeyFactory,
+        keystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher),
         dataStoreService = dummyDataStoreService,
         platformAdapter = platformAdapter,
         buildContext = BuildContext(

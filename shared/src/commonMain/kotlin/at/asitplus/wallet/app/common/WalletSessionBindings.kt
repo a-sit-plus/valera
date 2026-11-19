@@ -1,6 +1,8 @@
 package at.asitplus.wallet.app.common
 
 import data.storage.DataStoreService
+import at.asitplus.wallet.app.common.keys.HolderKeyFactory
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import org.multipaz.prompt.PromptModel
 
@@ -14,7 +16,9 @@ data class WalletSessionBindings(
     val promptModel: PromptModel,
     val platformAdapter: PlatformAdapter,
     val dataStoreService: DataStoreService,
-    val keystoreService: KeystoreService,
+    val keystoreDispatcher: CoroutineDispatcher,
+    val holderKeyFactory: HolderKeyFactory,
+    val keystoreCapabilitiesChecker: KeystoreCapabilitiesChecker,
     /** Whether this process only resolves holder keys, see [at.asitplus.wallet.app.common.keys.HolderKeyManager]. */
     val resolveHolderKeysOnly: Boolean,
     /** Cancelled via [SessionHandle.onClose] when the session scope is replaced or closed. */
