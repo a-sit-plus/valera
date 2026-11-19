@@ -30,6 +30,8 @@ class PendingCredentialReview(private val holds: HolderKeyHolds) {
         val prepared: PreparedCredentialStorage,
         val scheme: CredentialScheme,
         val outcome: ValidationOutcomeUi,
+        val holderKeyThumbprint: String? =
+            SubjectCredentialStore.StoreEntry.fromPreparedCredential(prepared).getOrNull()?.holderKey()?.holderKeyThumbprint,
     )
 
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
