@@ -5,6 +5,7 @@ import at.asitplus.signum.supreme.dsl.PREFERRED
 import at.asitplus.signum.supreme.os.PlatformSigningProvider
 import at.asitplus.signum.supreme.sign.Signer
 import at.asitplus.wallet.app.common.Configuration
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -60,7 +61,9 @@ class PlatformHolderKeyFactory(
     }
 
     override suspend fun load(alias: String): Signer? = withContext(dispatcher) {
-        PlatformSigningProvider.getSignerForKey(alias).getOrNull()
+        PlatformSigningProvider.getSignerForKey(alias).onFailure {
+            Napier.e("HolderKeyFactory: getSignerForKey failed!", it)
+        }.getOrNull()
     }
 
     override suspend fun delete(alias: String): Unit = withContext(dispatcher) {
