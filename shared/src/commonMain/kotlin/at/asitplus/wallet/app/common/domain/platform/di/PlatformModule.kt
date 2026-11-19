@@ -20,6 +20,7 @@ import data.storage.HotWalletSubjectCredentialStore
 import data.storage.PersistentSubjectCredentialStore
 import data.storage.PersistentTrustListStore
 import data.storage.WalletSubjectCredentialStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
