@@ -37,6 +37,11 @@ fun communicationsModule() = module {
         scopedOf(::SigningService)
         scopedOf(::DCAPIExportService)
         scopedOf(::AttestationService)
-        scopedOf(::PendingCredentialReview) onClose { it?.clear() }
+        scoped {
+            PendingCredentialReview(
+                holderKeyManager = get(),
+                sessionScope = get(),
+            )
+        } onClose { it?.clear() }
     }
 }
