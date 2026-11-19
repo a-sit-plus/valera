@@ -4,7 +4,7 @@ import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 
 class DummyDataStoreService: DataStoreService {
     private val lock = SynchronizedObject()
@@ -32,9 +32,8 @@ class DummyDataStoreService: DataStoreService {
         }
     }
 
-    override suspend fun updatePreference(key: String, transform: (String?) -> String?) {
-        preference(key).update(transform)
-    }
+    override suspend fun updatePreference(key: String, transform: (String?) -> String?): String? =
+        preference(key).updateAndGet(transform)
 
     override fun clearLog() {
     }
