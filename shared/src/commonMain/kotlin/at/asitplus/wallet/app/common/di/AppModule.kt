@@ -28,7 +28,6 @@ fun appModule(): Module = module {
                 signingUiCallbacks = get(),
                 holderKeyManager = get(),
                 holderKeyCleanup = get(),
-                holderKeyHolds = get(),
                 dataStoreService = get(),
                 platformAdapter = get(),
                 subjectCredentialStore = get(),

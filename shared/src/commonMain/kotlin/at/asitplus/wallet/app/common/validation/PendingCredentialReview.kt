@@ -1,27 +1,34 @@
 package at.asitplus.wallet.app.common.validation
 
-import at.asitplus.wallet.app.common.keys.HolderKeyHolds
+import at.asitplus.wallet.app.common.keys.HolderKeyCleanup
+import at.asitplus.wallet.app.common.keys.HolderKeyManager
 import at.asitplus.wallet.app.common.keys.holderKeyThumbprint
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialScheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * Issued credentials that have been rejected under [ValidationPolicies.issuance] for reasons the user may tolerate,
  * e.g. an untrusted issuer or claims the issuer left out, which are kept in memory, never persisted, until the user
  * decides to store or discard them. Session-scoped, so that they do not outlive the session they have been issued in.
- * The credentials of an issuance are reviewed only once each of them has been validated, so that one failing its
- * integrity leaves none of the others in a later review, and replace those of an earlier review the user left
- * without deciding.
- *
- * Their keys are held in [holds] until they are stored or discarded, see [HolderKeyHolds].
+ * Each entry expires when its holder key's one-hour cleanup grace period ends.
  */
-class PendingCredentialReview(private val holds: HolderKeyHolds) {
+class PendingCredentialReview(
+    private val holderKeyManager: HolderKeyManager,
+    private val sessionScope: CoroutineScope,
+    private val clock: Clock = Clock.System,
+    private val gracePeriod: kotlin.time.Duration = HolderKeyCleanup.DEFAULT_GRACE_PERIOD,
+) {
     /**
      * A [prepared] credential with its validation and renewal info, to store it after the user's consent, the [scheme]
      * the wallet requested it as, and the [outcome] of its validation to show.
@@ -32,45 +39,73 @@ class PendingCredentialReview(private val holds: HolderKeyHolds) {
         val outcome: ValidationOutcomeUi,
         val holderKeyThumbprint: String? =
             SubjectCredentialStore.StoreEntry.fromPreparedCredential(prepared).getOrNull()?.holderKey()?.holderKeyThumbprint,
+        /** End of the holder key's cleanup grace period; set when this entry is added to the review. */
+        val expiresAt: Instant? = null,
     )
 
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
+    private var expiryJob: Job? = null
 
-    /**
-     * Replaces every entry with [entries], i.e. the credentials of the latest issuance to review, holding their keys
-     * before releasing those of the replaced ones.
-     */
+    /** Replaces every entry with [entries], setting expiry from each holder key's creation time. */
     suspend fun replace(entries: List<Entry>) {
-        holds.hold(entries.holderKeyThumbprints())
-        val replaced = _entries.getAndUpdate { entries.toList() }
-        holds.release(replaced.holderKeyThumbprints() - entries.holderKeyThumbprints())
+        val now = clock.now()
+        val scheduled = entries.map { entry ->
+            val keyCreatedAt = entry.holderKeyThumbprint?.let { holderKeyManager.createdAt(it) }
+            entry.copy(expiresAt = when {
+                entry.holderKeyThumbprint == null -> now + gracePeriod
+                keyCreatedAt == null -> now
+                else -> keyCreatedAt + gracePeriod
+            })
+        }.filter { it.expiresAt!! > now }
+        _entries.value = scheduled
+        scheduleExpiry()
     }
 
-    /**
-     * Stores each entry with [store], then removes it and releases its key. If [store] fails, that entry and the
-     * following ones stay under review, so a retry doesn't store any twice. Returns how many were stored.
-     */
+    /** Stores each unexpired entry with [store], then removes it. If [store] fails, it stays under review. */
     suspend fun keep(store: suspend (Entry) -> Unit): Int {
+        expire()
         val entries = _entries.value
+        var stored = 0
         entries.forEach { entry ->
+            expire()
+            if (entry !in _entries.value) return@forEach
             store(entry)
             _entries.update { current -> current - entry }
-            holds.release(listOf(entry).holderKeyThumbprints())
+            stored++
+            scheduleExpiry()
         }
-        return entries.size
+        return stored
     }
 
-    /** Discards all entries and releases their keys. */
+    /** Discards all unexpired entries. */
     suspend fun discard() {
-        holds.release(_entries.getAndUpdate { emptyList() }.holderKeyThumbprints())
+        expire()
+        _entries.value = emptyList()
+        scheduleExpiry()
     }
 
-    /** Drops all entries when the session closes; their holds expire on their own. */
-    fun clear() = _entries.update { emptyList() }
+    /** Removes entries whose key's cleanup grace period has ended. */
+    suspend fun expire() {
+        val now = clock.now()
+        _entries.update { current -> current.filter { it.expiresAt?.let { expiry -> expiry > now } == true } }
+        scheduleExpiry()
+    }
 
-    private fun List<Entry>.holderKeyThumbprints(): Set<String> = mapNotNullTo(mutableSetOf()) {
-        SubjectCredentialStore.StoreEntry.fromPreparedCredential(it.prepared).getOrNull()?.holderKey()
-            ?.holderKeyThumbprint
+    /** Drops all entries when the session closes. */
+    fun clear() {
+        expiryJob?.cancel()
+        expiryJob = null
+        _entries.value = emptyList()
+    }
+
+    private fun scheduleExpiry() {
+        expiryJob?.cancel()
+        val nextExpiry = _entries.value.mapNotNull { it.expiresAt }.minOrNull() ?: return
+        expiryJob = sessionScope.launch {
+            val remaining = (nextExpiry - clock.now()).inWholeMilliseconds.coerceAtLeast(0)
+            delay(remaining)
+            expire()
+        }
     }
 }

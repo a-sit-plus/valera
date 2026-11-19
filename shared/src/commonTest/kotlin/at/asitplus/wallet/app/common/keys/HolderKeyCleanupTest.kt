@@ -3,7 +3,6 @@ package at.asitplus.wallet.app.common.keys
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
-import at.asitplus.wallet.app.common.Configuration
 import at.asitplus.wallet.app.common.SigningUiCallbacks
 import at.asitplus.wallet.app.common.validation.PendingCredentialReview
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
@@ -12,6 +11,7 @@ import data.storage.DummyDataStoreService
 import data.storage.PersistentSubjectCredentialStore
 import data.storage.StoreContainer
 import data.storage.WalletSubjectCredentialStore
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -31,6 +31,7 @@ class HolderKeyCleanupTest {
     /** [hotStore] wraps [store] as the session's hot store; by default it is [store], which never lags. */
     private class Fixture(
         now: Instant,
+        sessionScope: CoroutineScope,
         hotStore: ((WalletSubjectCredentialStore) -> WalletSubjectCredentialStore)? = null,
     ) {
         val dataStore = DummyDataStoreService()
@@ -38,13 +39,12 @@ class HolderKeyCleanupTest {
         val factory = InMemoryHolderKeyFactory()
         val manager = HolderKeyManager(registry, factory, SigningUiCallbacks(), dataStore)
         val store = PersistentSubjectCredentialStore(dataStore)
-        val holds = HolderKeyHolds(dataStore, clock = fixedClock(now))
+        val pendingCredentialReview = PendingCredentialReview(manager, sessionScope, clock = fixedClock(now))
         val cleanup = HolderKeyCleanup(
             holderKeyManager = manager,
             subjectCredentialStore = hotStore?.invoke(store) ?: store,
             persistentSubjectCredentialStore = store,
-            pendingCredentialReview = PendingCredentialReview(holds),
-            holderKeyHolds = holds,
+            pendingCredentialReview = pendingCredentialReview,
             clock = object : Clock {
                 override fun now() = now
             },
@@ -77,7 +77,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun deletesOnlyOldKeysNoCredentialIsBoundTo() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         val bound = fixture.key("bound", now - 2.hours)
         fixture.key("unused", now - 2.hours)
         fixture.key("recent", now - 30.minutes)
@@ -96,7 +96,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun keepsAKeyStoredByAnotherSessionThatTheHotStoreDoesNotShowYet() = runTest {
-        val fixture = Fixture(now) { store ->
+        val fixture = Fixture(now, this) { store ->
             object : WalletSubjectCredentialStore by store {
                 override fun observeStoreContainer() = flowOf(StoreContainer(credentials = emptyList()))
             }
@@ -111,7 +111,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun deletesNothingIfTheStoredCredentialsCanNotBeDecoded() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         fixture.key("legacy", now - 2.hours)
         fixture.dataStore.setPreference("not a credential store", Configuration.DATASTORE_KEY_VCS)
         assertTrue(fixture.store.observeStoreContainer().first().unreadable)
@@ -124,7 +124,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun deletesNothingIfACredentialNamesAKeyThatCanNotBeRead() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         fixture.key("unknown", now - 2.hours)
         fixture.store.storeCredential(
             SubjectCredentialStore.StoreEntry.SdJwt(
@@ -144,35 +144,8 @@ class HolderKeyCleanupTest {
     }
 
     @Test
-    fun keepsTheKeysHeldByAReviewOfAnotherSession() = runTest {
-        val fixture = Fixture(now)
-        val held = fixture.key("held", now - 2.hours)
-        val expired = fixture.key("expired", now - 2.hours)
-        fixture.holds.hold(listOf(held.holderKeyThumbprint))
-        // A hold of a review the session never released, from long ago
-        HolderKeyHolds(fixture.dataStore, clock = fixedClock(now - 25.hours)).hold(listOf(expired.holderKeyThumbprint))
-
-        assertEquals(1, fixture.cleanup.collect())
-        assertEquals(setOf("held"), fixture.factory.aliases)
-
-        fixture.holds.release(listOf(held.holderKeyThumbprint))
-        assertEquals(1, fixture.cleanup.collect())
-        assertEquals(emptySet(), fixture.factory.aliases)
-    }
-
-    @Test
-    fun deletesNothingIfTheHoldsCanNotBeDecoded() = runTest {
-        val fixture = Fixture(now)
-        fixture.key("unused", now - 2.hours)
-        fixture.dataStore.setPreference("not holds", Configuration.DATASTORE_KEY_HOLDER_KEY_HOLDS)
-
-        assertEquals(0, fixture.cleanup.collect())
-        assertEquals(setOf("unused"), fixture.factory.aliases)
-    }
-
-    @Test
     fun deletesTheKeyOfARemovedCredential() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         val bound = fixture.key("bound", now - 2.hours)
         fixture.storeCredentialBoundTo(bound)
         assertEquals(0, fixture.cleanup.collect())
@@ -186,7 +159,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun trustsTheHotContainerToShowNothingToDelete() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         val bound = fixture.key("bound", now - 2.hours)
         fixture.storeCredentialBoundTo(bound)
         val hot = fixture.store.observeStoreContainer().first()
@@ -203,7 +176,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun confirmsWithTheStoredCredentialsBeforeDeleting() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         val bound = fixture.key("bound", now - 2.hours)
         val hot = fixture.store.observeStoreContainer().first()
         // Stored after the hot container was decoded
@@ -215,7 +188,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun deletesNothingIfTheHotContainerCanNotBeDecoded() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         fixture.key("unused", now - 2.hours)
 
         assertEquals(0, fixture.cleanup.collect(StoreContainer(credentials = emptyList(), unreadable = true)))
@@ -224,7 +197,7 @@ class HolderKeyCleanupTest {
 
     @Test
     fun deletesANeverRegisteredKeyAlsoWithTheHotContainer() = runTest {
-        val fixture = Fixture(now)
+        val fixture = Fixture(now, this)
         fixture.factory.create("holder-unregistered")
         PendingHolderKeys(fixture.dataStore).add(listOf("holder-unregistered"), now - 2.hours)
 

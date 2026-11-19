@@ -18,7 +18,6 @@ import at.asitplus.wallet.app.common.dcapi.DCAPIVerificationRequest
 import at.asitplus.wallet.app.common.dcapi.DigitalCredentialsPermission
 import at.asitplus.wallet.app.common.dcapi.data.export.CredentialRegistry
 import at.asitplus.wallet.app.common.keys.HolderKeyCleanup
-import at.asitplus.wallet.app.common.keys.HolderKeyHolds
 import at.asitplus.wallet.app.common.keys.HolderKeyManager
 import at.asitplus.wallet.app.common.presentation.LocalPresentmentSessionCoordinator
 import at.asitplus.wallet.app.common.presentation.LongfellowZkRegistration
@@ -63,7 +62,6 @@ class WalletMain(
     val signingUiCallbacks: SigningUiCallbacks,
     val holderKeyManager: HolderKeyManager,
     private val holderKeyCleanup: HolderKeyCleanup,
-    private val holderKeyHolds: HolderKeyHolds,
     val dataStoreService: DataStoreService,
     val platformAdapter: PlatformAdapter,
     val subjectCredentialStore: WalletSubjectCredentialStore,
@@ -145,7 +143,6 @@ class WalletMain(
         dataStoreService.deletePreference(Configuration.DATASTORE_KEY_ACTIVE_PROVISIONING_STATE)
         dataStoreService.deletePreference(Configuration.DATASTORE_KEY_PROVISIONING_STATE_TO_CODE_STORE)
         dataStoreService.deletePreference(Configuration.DATASTORE_KEY_COOKIES)
-        holderKeyHolds.clear()
         holderKeyManager.deleteAll()
 
         settingsRepository.reset()

@@ -122,6 +122,9 @@ class HolderKeyManager(
         }
     }
 
+    /** Creation time of the registered holder key identified by [thumbprint], if it is still in the registry. */
+    suspend fun createdAt(thumbprint: String): Instant? = registry.get(thumbprint)?.createdAt
+
     /**
      * Deletes the keys, with their certificates, that aren't in [referenced] and were registered before [olderThan],
      * including the legacy key, and the keys recorded in [pendingKeys] before [olderThan] that were never registered.
@@ -263,6 +266,7 @@ class HolderKeyManager(
 class HolderKeyNotFoundException(message: String) : IllegalStateException(message)
 
 internal const val HOLDER_KEY_ALIAS_PREFIX = "holder-"
+
 
 /** The JWK thumbprint, which identifies a key in [HolderKeyRegistry]. */
 internal val CryptoPublicKey.holderKeyThumbprint: String get() = toJsonWebKey().jwkThumbprint

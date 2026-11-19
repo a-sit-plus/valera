@@ -20,10 +20,10 @@ import kotlin.time.Duration.Companion.hours
 
 /**
  * Deletes holder keys no credential is bound to, at startup and whenever the stored credentials change; main app session
- * only, see [HolderKeyManager]. Keeps keys younger than [gracePeriod] and keys of credentials under review in any
- * session ([pendingCredentialReview], [holderKeyHolds]).
+ * only, see [HolderKeyManager]. Keeps keys younger than [gracePeriod] and keys of credentials under review in this
+ * session ([pendingCredentialReview]). Reviews expire at the end of their key's grace period.
  *
- * Reads holds, then reviews, then stored credentials, so every credential is seen at least once. The hot
+ * Reads reviews, then stored credentials, so every credential is seen at least once. The hot
  * [subjectCredentialStore] only rules out that anything can be deleted; before deleting, the credentials are read from
  * [persistentSubjectCredentialStore]. Deletes nothing while a credential is bound to a key that can't be read, e.g. by
  * `kid`, as any unused key could be that one.
@@ -33,7 +33,6 @@ class HolderKeyCleanup(
     private val subjectCredentialStore: WalletSubjectCredentialStore,
     private val persistentSubjectCredentialStore: PersistentSubjectCredentialStore,
     private val pendingCredentialReview: PendingCredentialReview,
-    private val holderKeyHolds: HolderKeyHolds,
     private val clock: Clock = Clock.System,
     private val gracePeriod: Duration = DEFAULT_GRACE_PERIOD,
 ) {
@@ -53,6 +52,7 @@ class HolderKeyCleanup(
      */
     suspend fun collect(hot: StoreContainer? = null): Int = mutex.withLock {
         catchingUnwrapped {
+            pendingCredentialReview.expire()
             val olderThan = clock.now() - gracePeriod
             val mayDelete = hot == null || referencedHolderKeys { hot }
                 ?.let { holderKeyManager.hasCollectable(it, olderThan) } == true
@@ -67,9 +67,9 @@ class HolderKeyCleanup(
      * can't all be read.
      */
     private suspend fun referencedHolderKeys(stored: suspend () -> StoreContainer): Set<String>? {
-        // Holds, reviews, then stored credentials: see the class
-        val held = holderKeyHolds.held()
-        val underReview = pendingCredentialReview.entries.value.map {
+        // Reviews, then stored credentials: see the class
+        val reviewEntries = pendingCredentialReview.entries.value
+        val underReview = reviewEntries.map {
             SubjectCredentialStore.StoreEntry.fromPreparedCredential(it.prepared).getOrNull() ?: run {
                 Napier.w("HolderKeyCleanup: A credential under review can't be read, no holder key is deleted")
                 return null
@@ -85,7 +85,8 @@ class HolderKeyCleanup(
             Napier.w("HolderKeyCleanup: A credential names a holder key that can't be read, no holder key is deleted")
             return null
         }
-        return credentials.mapNotNullTo(mutableSetOf()) { it.holderKey()?.holderKeyThumbprint } + held
+        return credentials.mapNotNullTo(mutableSetOf()) { it.holderKey()?.holderKeyThumbprint } +
+            reviewEntries.mapNotNull { it.holderKeyThumbprint }
     }
 
     companion object {
