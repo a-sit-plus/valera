@@ -7,7 +7,7 @@ import kotlin.time.Instant
 /** What [HolderKeyRegistry] persists per key. Sealed, so other kinds of keys can be added without a migration. */
 @Serializable
 sealed interface HolderKeyHandle {
-    /** JWK thumbprint, the registry key. */
+    /** JWK thumbprint, the registry key, e.g. `NzbLsXh8uDCcd-6MNwXF4W_6W1P7m7Q7FBDMPeV5D1Js`. */
     val thumbprint: String
 
     /** When the key was registered. */
