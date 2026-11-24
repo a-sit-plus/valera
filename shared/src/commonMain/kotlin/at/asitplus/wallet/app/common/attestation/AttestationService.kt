@@ -20,14 +20,9 @@ import io.ktor.http.appendEncodedPathSegments
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 class AttestationService(
     private val config: SettingsRepository,
@@ -51,10 +46,7 @@ class AttestationService(
     )
 
     private val keyAttestationHelper = KeyAttestationHelper(config, httpClient, holderKeyFactory)
-    val bufferedInstanceAttestation = MutableStateFlow<JwsCompactTyped<JsonWebToken>?>(null)
-
     suspend fun reset() {
-        bufferedInstanceAttestation.emit(null)
         instanceAttestationHelper.reset()
     }
 
@@ -63,7 +55,6 @@ class AttestationService(
     fun currentInstanceAttestation() = instanceAttestationHelper.currentInstanceAttestation()
 
     suspend fun restoreInstanceAttestation(attestation: JwsCompactTyped<JsonWebToken>) {
-        bufferedInstanceAttestation.emit(null)
         instanceAttestationHelper.restoreInstanceAttestation(attestation)
     }
 
@@ -87,23 +78,8 @@ class AttestationService(
     private suspend fun requestInstanceAttestation(
         input: LoadInstanceAttestationInput,
     ): JwsCompactTyped<JsonWebToken> {
-        if (allowBuffer()) {
-            bufferedInstanceAttestation.firstOrNull()?.let { buffer ->
-                if (buffer.hasRemainingClientStatusPeriod(input.preferredClientStatusPeriod ?: PREFERRED_DEFAULT_TTL)) {
-                    Napier.d("AttestationService: Use buffered instance attestation")
-                    return buffer
-                }
-            }
-        }
-
-
         Napier.d("AttestationService: Request new instance attestation")
         return instanceAttestationHelper.instanceAttestation(input.preferredClientStatusPeriod ?: PREFERRED_DEFAULT_TTL)
-            .also {
-                if (allowBuffer()) {
-                    bufferedInstanceAttestation.emit(it)
-                }
-            }
     }
 
     private suspend fun fetchKeyAttestation(
@@ -134,11 +110,6 @@ class AttestationService(
     }
 
 
-    private fun JwsCompactTyped<JsonWebToken>.hasRemainingClientStatusPeriod(ttl: Duration): Boolean {
-        val now = Clock.System.now()
-        return payload.expiration?.let { it > now + 10.seconds } == true && payload.clientStatus?.expiration?.let { it > now + ttl } == true
-    }
-
     private suspend fun getChallenge() = catchingUnwrapped {
         httpClient.get(challengeEndpoint().first().build()) {}.body<ClientNonceResponse>().clientNonce
     }.onFailure {
@@ -156,5 +127,3 @@ class AttestationService(
 class WalletProviderAttestationDisabledException : IllegalStateException(
     "The issuing service requires wallet provider attestation, but wallet provider attestation is disabled in settings."
 )
-
-fun allowBuffer() = false
