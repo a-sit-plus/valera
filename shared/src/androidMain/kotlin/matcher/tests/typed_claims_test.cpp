@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <optional>
 
 using cppbor::Map;
 using cppbor::Array;
@@ -36,9 +37,10 @@ static Map tree() {
         "cache", array(Array(scalar("string", "a b"), scalar("string", "a"), scalar("string", "b")))
     ));
 }
-static CredentialDatabase database(int version = 1) {
+static CredentialDatabase database(int version = 1, std::optional<bool> keyBound = std::nullopt) {
     Map sdjwt("documentId", "test", "vct", "urn:test", "claimsTree", tree());
     if (version >= 0) sdjwt.add("claimsFormatVersion", version);
+    if (keyBound) sdjwt.add("keyBound", *keyBound);
     auto bytes = Map("protocols", Array("openid4vp"), "credentials", Array(
         Map("title", "Test", "subtitle", "Synthetic", "bitmap", std::vector<uint8_t>{}, "sdjwt", std::move(sdjwt))
     )).encode();
@@ -172,5 +174,23 @@ int main(int argc, char** argv) {
         auto badMdocQuery = parse(std::string(R"({"credentials":[{"id":"m","format":"mso_mdoc","meta":{"doctype_value":"org.test"},"claims":[{"path":)") + invalidPath + "}]}]}");
         assert(!badMdocQuery.execute(&mdoc, "openid4vp")); ++checks;
     }
+    // Holder binding: a query requires it unless it sets require_cryptographic_holder_binding to false
+    auto bindingQuery = [](const char* requireBinding) {
+        return parse(std::string(R"({"credentials":[{"id":"q","format":"dc+sd-jwt","meta":{"vct_values":["urn:test"]})") +
+                     requireBinding + R"(,"claims":[{"path":["empty"]}]}]})");
+    };
+    auto requiring = bindingQuery("");
+    auto requiringExplicitly = bindingQuery(R"(,"require_cryptographic_holder_binding":true)");
+    auto notRequiring = bindingQuery(R"(,"require_cryptographic_holder_binding":false)");
+    auto unbound = database(1, false);
+    auto bound = database(1, true);
+    auto unknownBinding = database(1);
+    assert(!requiring.execute(&unbound, "openid4vp")); ++checks;
+    assert(!requiringExplicitly.execute(&unbound, "openid4vp")); ++checks;
+    assert(notRequiring.execute(&unbound, "openid4vp")); ++checks;
+    assert(requiring.execute(&bound, "openid4vp")); ++checks;
+    assert(notRequiring.execute(&bound, "openid4vp")); ++checks;
+    assert(requiring.execute(&unknownBinding, "openid4vp")); ++checks;
+    assert(mq.execute(&mdoc, "openid4vp")); ++checks;
     std::cout << "PASS " << checks << " typed/native-parser regression checks\n";
 }

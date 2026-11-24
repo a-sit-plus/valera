@@ -97,6 +97,8 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
         jwtId = calcDcApiId(),
         verifiableCredentialType = schemeIdentifier,
         claims = requireNotNull(toComplexJson()) { "Unable to reconstruct SD-JWT claims for DC API export" },
+        // VC-K's definition, so the picker agrees with VC-K's DCQL matching: a cnf whose key can't be read binds as well
+        holderBound = isHolderBound(),
         attributeLabel = { path -> scheme.metadataLabel(path) },
     )
 

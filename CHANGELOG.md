@@ -37,6 +37,7 @@
  * Presentation: Title “Requested data” and “Available data” on the credential selection pages as the sections of the first page, and write “Requested data” in sentence case everywhere
  * Presentation: On the final page, highlight inside each credential's card that it is proven with zero knowledge (if possible), instead of a “Plain”/“Try ZK”/“Enforce ZK” badge above the card; a plain mdoc is no longer marked there
  * Credential details and presentation: Do not show whether the issuer is trusted in a banner, nor the issuer trust details (the issuer, its trust status, and the fingerprint and validity of its certificate) among the technical details, as the validation report already warns about an untrusted issuer; the credential details show “Evaluating credential…” until the report is available, instead of “Evaluating Trust…”
+ * DC API: The Android credential picker offers a credential without holder binding only to requests that allow one (`require_cryptographic_holder_binding: false`), instead of offering it and then failing
  * Issuing: Store credentials whose issuer requires no holder binding
  * Issuing: Fail before creating a key if the issuer's `key_attestations_required` doesn't accept our keystore (`iso_18045_moderate`), instead of creating and attesting a key the issuer rejects
  * Keys: Use a new holder key for every issued credential. Credentials bound to the previous single key keep working; credentials bound to a new key can't be presented after a downgrade
