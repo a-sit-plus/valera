@@ -19,6 +19,7 @@ import data.storage.DummyDataStoreService
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -42,8 +43,8 @@ class HolderKeyAllocationTest {
     fun everyAllocationGetsANewRegisteredKey() = runTest {
         val fixture = Fixture()
 
-        val first = fixture.manager.allocateForIssuance()
-        val second = fixture.manager.allocateForIssuance()
+        val first = fixture.manager.allocateForIssuance(keyAttestationRequired = null)
+        val second = fixture.manager.allocateForIssuance(keyAttestationRequired = null)
 
         assertFalse(first.publicKey.equalsCryptographically(second.publicKey))
         assertEquals(2, fixture.aliases.size)
@@ -59,6 +60,40 @@ class HolderKeyAllocationTest {
     }
 
     @Test
+    fun aKeystoreMeetingTheRequirementsGetsAKey() = runTest {
+        val profile = InMemoryHolderKeyFactory().attestationProfile
+        listOf(
+            KeyAttestationRequired(),
+            KeyAttestationRequired(keyStorage = profile.keyStorage.toList()),
+            KeyAttestationRequired(
+                keyStorage = listOf("iso_18045_high") + profile.keyStorage,
+                userAuthentication = profile.userAuthentication.toList(),
+            ),
+        ).forEach { required ->
+            val fixture = Fixture()
+            fixture.manager.allocateForIssuance(required)
+            assertEquals(1, fixture.aliases.size, "for $required")
+        }
+    }
+
+    @Test
+    fun aKeystoreNotMeetingTheRequirementsFailsBeforeAKeyIsCreated() = runTest {
+        val profile = InMemoryHolderKeyFactory().attestationProfile
+        listOf(
+            KeyAttestationRequired(keyStorage = listOf("iso_18045_high")),
+            KeyAttestationRequired(userAuthentication = listOf("iso_18045_high")),
+            KeyAttestationRequired(keyStorage = listOf("iso_18045_basic")),
+        ).forEach { required ->
+            val fixture = Fixture()
+            assertFailsWith<KeyStorageNotCompliantException> {
+                fixture.manager.allocateForIssuance(required)
+            }
+            assertEquals(emptySet(), fixture.aliases, "for $required")
+            assertEquals(emptyList(), fixture.registry.all())
+        }
+    }
+
+    @Test
     fun withoutSecureHardwareAllocationFailsAndNothingIsRegistered() = runTest {
         val failingFactory = object : HolderKeyFactory by InMemoryHolderKeyFactory() {
             override suspend fun create(alias: String): Signer = throw IllegalStateException("No secure hardware")
@@ -67,7 +102,7 @@ class HolderKeyAllocationTest {
         val registry = PersistentHolderKeyRegistry(dataStore)
         val manager = HolderKeyManager(registry, failingFactory, SigningUiCallbacks(), dataStore)
 
-        assertFailsWith<IllegalStateException> { manager.allocateForIssuance() }
+        assertFailsWith<IllegalStateException> { manager.allocateForIssuance(keyAttestationRequired = null) }
 
         assertEquals(emptyList(), registry.all())
     }
@@ -80,7 +115,7 @@ class HolderKeyAllocationTest {
         }
         val fixture = Fixture(dataStore = dataStore, registry = failingRegistry)
 
-        assertFailsWith<IllegalStateException> { fixture.manager.allocateForIssuance() }
+        assertFailsWith<IllegalStateException> { fixture.manager.allocateForIssuance(keyAttestationRequired = null) }
 
         assertEquals(emptySet(), fixture.aliases)
         assertEquals(emptyMap(), fixture.pending.all())
@@ -97,7 +132,7 @@ class HolderKeyAllocationTest {
         }
         val fixture = Fixture(factory = failingFactory)
 
-        assertFailsWith<IllegalStateException> { fixture.manager.allocateForIssuance() }
+        assertFailsWith<IllegalStateException> { fixture.manager.allocateForIssuance(keyAttestationRequired = null) }
 
         assertEquals(emptySet(), keys.aliases)
         assertEquals(emptyMap(), fixture.pending.all())
@@ -119,7 +154,7 @@ class HolderKeyAllocationTest {
         }
         val fixture = Fixture(factory = factory, dataStore = dataStore, registry = registry)
 
-        assertFailsWith<IllegalStateException> { fixture.manager.allocateForIssuance() }
+        assertFailsWith<IllegalStateException> { fixture.manager.allocateForIssuance(keyAttestationRequired = null) }
         val alias = keys.aliases.single()
         assertEquals(setOf(alias), fixture.pending.all().keys)
         deletable = true
@@ -174,6 +209,22 @@ class HolderKeyAllocationTest {
         val proofKey = created.keys.single()
         assertEquals(proofKey.holderKeyThumbprint, fixture.registry.all().single().thumbprint)
         assertEquals(1, created.proofs.jwt?.size)
+    }
+
+    @Test
+    fun asProofKeySupplierNoKeyIsCreatedForAnUnmetKeyStorageRequirement() = runTest {
+        val fixture = Fixture()
+        val creator = JwtProofCreator(
+            keySupplier = fixture.manager,
+            clientId = "client",
+            loadKeyAttestation = { error("No key attestation expected") },
+        )
+        val format = credentialFormat(KeyAttestationRequired(keyStorage = listOf("iso_18045_high")))
+
+        val result = creator.createProof(ISSUER, format, "nonce")
+
+        assertIs<KeyStorageNotCompliantException>(result.exceptionOrNull())
+        assertEquals(emptySet(), fixture.aliases)
     }
 
     @Test

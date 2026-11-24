@@ -227,7 +227,7 @@ private fun ComposeUiTest.runEndToEndTest() {
                 )
                 catchingUnwrapped {
                     // A new holder key, as for a credential request, so presenting resolves it like any other
-                    val holderKey = holderKeyManager.allocateForIssuance()
+                    val holderKey = holderKeyManager.allocateForIssuance(keyAttestationRequired = null)
                     val issued = issuer.issueCredential(
                         CredentialToBeIssued.VcSd(
                             getAttributes(),

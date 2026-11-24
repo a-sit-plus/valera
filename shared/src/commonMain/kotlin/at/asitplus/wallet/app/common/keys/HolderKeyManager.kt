@@ -3,6 +3,7 @@ package at.asitplus.wallet.app.common.keys
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
+import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.signum.supreme.sign.Signer
@@ -49,16 +50,18 @@ class HolderKeyManager(
 
     /**
      * A new key for a credential to be issued (ARF ISSU_12b). A key is never reused, as it may be in only one key
-     * attestation (TS3, 2.2.2.1).
+     * attestation (TS3, 2.2.2.1). Fails before creating a key if the keystore doesn't meet the issuer's
+     * [keyAttestationRequired] (ARF WUA_05a).
      */
-    internal suspend fun allocateForIssuance(): KeyMaterial {
+    internal suspend fun allocateForIssuance(keyAttestationRequired: KeyAttestationRequired?): KeyMaterial {
         requireWritable()
+        factory.attestationProfile.requireCompliance(keyAttestationRequired)
         return newKey()
     }
 
     /** A new key for the credential request of [request], see [allocateForIssuance]. */
     override suspend fun key(request: ProofKeyRequest): KmmResult<KeyMaterial> =
-        catching { allocateForIssuance() }
+        catching { allocateForIssuance(request.keyAttestationRequired) }
 
     /**
      * The key material of [boundKey]. Fails if the key is gone or its alias now holds another key. Falls back to the

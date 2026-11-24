@@ -254,7 +254,7 @@ class HolderKeyManagerTest {
         assertTrue(readOnly.resolve(legacy.publicKey).getOrThrow().publicKey.equalsCryptographically(legacy.publicKey))
         assertEquals(emptyList(), fixture.registry.all())
 
-        assertFailsWith<IllegalStateException> { readOnly.allocateForIssuance() }
+        assertFailsWith<IllegalStateException> { readOnly.allocateForIssuance(keyAttestationRequired = null) }
         assertFailsWith<IllegalStateException> { readOnly.migrateLegacyKey() }
         assertFailsWith<IllegalStateException> { readOnly.collectUnreferenced(emptySet(), now()) }
         assertEquals(setOf(Configuration.KS_ALIAS), fixture.factory.aliases)

@@ -1,5 +1,6 @@
 package at.asitplus.wallet.app.common.keys
 
+import at.asitplus.openid.KeyAttestationRequired
 import at.asitplus.signum.indispensable.ECCurve
 import at.asitplus.signum.supreme.dsl.REQUIRED
 import at.asitplus.signum.supreme.os.PlatformSigningProvider
@@ -15,7 +16,21 @@ import kotlinx.coroutines.withContext
 data class HolderKeyStorageProfile(
     val keyStorage: Set<String>,
     val userAuthentication: Set<String>,
-)
+) {
+    /** Whether the issuer accepts this backend's declared storage and user-authentication values. */
+    fun compliesWith(required: KeyAttestationRequired?): Boolean =
+        required?.keyStorage?.containsAll(keyStorage) != false &&
+            required?.userAuthentication?.containsAll(userAuthentication) != false
+
+    /** Fails with [KeyStorageNotCompliantException] unless [compliesWith]. */
+    fun requireCompliance(required: KeyAttestationRequired?) {
+        if (!compliesWith(required)) throw KeyStorageNotCompliantException(
+            "The keystore ($keyStorage, user authentication $userAuthentication) does not meet the key storage " +
+                "requirements of the issuer (key storage ${required?.keyStorage}, " +
+                "user authentication ${required?.userAuthentication})"
+        )
+    }
+}
 
 /** Creates, loads and deletes holder keys by alias, and declares its key attestation profile. */
 interface HolderKeyFactory {
@@ -73,3 +88,6 @@ class PlatformHolderKeyFactory(
         PlatformSigningProvider.deleteSigningKey(alias).getOrThrow()
     }
 }
+
+/** The keystore's declared key profile does not meet the issuer's requirements (ARF WUA_05a). */
+class KeyStorageNotCompliantException(message: String) : IllegalStateException(message)
