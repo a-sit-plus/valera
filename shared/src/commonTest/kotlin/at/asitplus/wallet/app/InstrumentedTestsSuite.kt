@@ -376,7 +376,7 @@ private fun createWalletDependencyProvider(platformAdapter: PlatformAdapter): Wa
     return WalletDependencyProvider(
         keystoreDispatcher = keystoreDispatcher,
         holderKeyFactory = holderKeyFactory,
-        keystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher),
+        keystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher, holderKeyFactory),
         dataStoreService = dummyDataStoreService,
         platformAdapter = platformAdapter,
         buildContext = BuildContext(

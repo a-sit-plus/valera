@@ -22,7 +22,7 @@ private fun createWalletSessionScope(
 ): SessionHandle {
     val keystoreDispatcher = Dispatchers.IO.limitedParallelism(1)
     val holderKeyFactory = at.asitplus.wallet.app.common.keys.PlatformHolderKeyFactory(keystoreDispatcher)
-    val keystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher)
+    val keystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher, holderKeyFactory)
     val httpService = KoinPlatform.getKoin().get<HttpService>()
     registerCredentialMetadata(buildContext, dataStoreService, httpService)
     val scope = KoinPlatform.getKoin().createScope(

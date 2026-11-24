@@ -15,7 +15,7 @@ import org.multipaz.prompt.PromptModel
 data class WalletDependencyProvider(
     val keystoreDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     val holderKeyFactory: HolderKeyFactory = PlatformHolderKeyFactory(keystoreDispatcher),
-    val keystoreCapabilitiesChecker: KeystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher),
+    val keystoreCapabilitiesChecker: KeystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher, holderKeyFactory),
     val dataStoreService: DataStoreService,
     val platformAdapter: PlatformAdapter,
     var subjectCredentialStore: PersistentSubjectCredentialStore =

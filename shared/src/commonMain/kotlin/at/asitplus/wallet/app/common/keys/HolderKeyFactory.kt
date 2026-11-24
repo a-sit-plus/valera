@@ -1,7 +1,7 @@
 package at.asitplus.wallet.app.common.keys
 
 import at.asitplus.signum.indispensable.ECCurve
-import at.asitplus.signum.supreme.dsl.PREFERRED
+import at.asitplus.signum.supreme.dsl.REQUIRED
 import at.asitplus.signum.supreme.os.PlatformSigningProvider
 import at.asitplus.signum.supreme.sign.Signer
 import at.asitplus.wallet.app.common.Configuration
@@ -29,7 +29,10 @@ interface HolderKeyFactory {
     suspend fun delete(alias: String)
 }
 
-/** [HolderKeyFactory] on the platform keystore: EC P-256 keys bound to biometry, in secure hardware if available. */
+/**
+ * [HolderKeyFactory] on the platform keystore: EC P-256 keys bound to biometry, in secure hardware only, so creation
+ * fails without it, e.g. on an Android emulator.
+ */
 class PlatformHolderKeyFactory(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
 ) : HolderKeyFactory {
@@ -49,7 +52,7 @@ class PlatformHolderKeyFactory(
                 }
             }
             hardware {
-                backing = PREFERRED
+                backing = REQUIRED
                 protection {
                     factors {
                         biometry = true

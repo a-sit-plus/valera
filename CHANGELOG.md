@@ -42,6 +42,7 @@
  * Keys: Delete a holder key once no credential is bound to it
  * Issuing: End credential review one hour after its holder key was created; credentials not kept by then are discarded
  * Issuing: Cancelling the biometric prompt for a credential's key ends the issuance, instead of continuing with a proof that needs no prompt
+ * Keys: Create holder keys in secure hardware only, with no software fallback, e.g. on Android emulators, which the wallet provider can't verify. The signer check in the capabilities now reflects this
  * Presentation: A stored VC-JWT whose `sub` is not a `did:key` counts as not bound to a holder key, so it is only presented to requests that don't require holder binding
 
 # Release 5.9.2:
