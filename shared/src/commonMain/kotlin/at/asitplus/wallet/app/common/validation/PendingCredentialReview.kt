@@ -4,7 +4,6 @@ import at.asitplus.wallet.app.common.keys.HolderKeyCleanup
 import at.asitplus.wallet.app.common.keys.HolderKeyManager
 import at.asitplus.wallet.app.common.keys.holderKeyThumbprint
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
-import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialScheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -39,24 +38,24 @@ class PendingCredentialReview(
         val outcome: ValidationOutcomeUi,
         /** End of the holder key's cleanup grace period; set when this entry is added to the review. */
         val expiresAt: Instant? = null,
-    ) {
-        /** Thumbprint of the key bound to [prepared], or `null` when the credential has no readable holder key. */
-        val holderKeyThumbprint: String?
-            get() = SubjectCredentialStore.StoreEntry.fromPreparedCredential(prepared).getOrNull()
-                ?.holderKey()?.holderKeyThumbprint
-    }
+    )
 
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
     private var expiryJob: Job? = null
 
-    /** Replaces every entry with [entries], setting expiry from each holder key's creation time. */
+    /**
+     * Replaces every entry with [entries], setting expiry from each holder key's creation time. An [Entry] is created
+     * without [Entry.expiresAt], as it depends on the clock and the key's creation time, so each is copied here with it
+     * set; entries that have already expired are dropped.
+     */
     suspend fun replace(entries: List<Entry>) {
         val now = clock.now()
         val scheduled = entries.map { entry ->
-            val keyCreatedAt = entry.holderKeyThumbprint?.let { holderKeyManager.createdAt(it) }
+            val thumbprint = entry.prepared.holderKey?.holderKeyThumbprint
+            val keyCreatedAt = thumbprint?.let { holderKeyManager.createdAt(it) }
             entry.copy(expiresAt = when {
-                entry.holderKeyThumbprint == null -> now + gracePeriod
+                thumbprint == null -> now + gracePeriod
                 keyCreatedAt == null -> now
                 else -> keyCreatedAt + gracePeriod
             })

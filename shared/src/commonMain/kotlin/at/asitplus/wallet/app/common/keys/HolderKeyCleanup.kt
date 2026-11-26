@@ -86,7 +86,7 @@ class HolderKeyCleanup(
             return null
         }
         return credentials.mapNotNullTo(mutableSetOf()) { it.holderKey()?.holderKeyThumbprint } +
-            reviewEntries.mapNotNull { it.holderKeyThumbprint }
+            reviewEntries.mapNotNull { it.prepared.holderKey?.holderKeyThumbprint }
     }
 
     companion object {
