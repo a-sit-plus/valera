@@ -239,7 +239,7 @@ private fun ComposeUiTest.runEndToEndTest() {
                     ).getOrThrow() as Issuer.IssuedCredential.VcSdJwt
                     // The ephemeral issuer has no certificate, so the credential is stored like one the user kept
                     // although its issuer is not trusted
-                    val prepared = holderAgent.prepareCredentialStorage(
+                    val prepared = holderAgent.prepareCredentialStorageBoundTo(
                         input = CredentialValidationInput.SdJwtVc(issued.signedSdJwtVc.serialize()),
                         scheme = pidSdJwtScheme(),
                         policy = ValidationPolicies.lenient,

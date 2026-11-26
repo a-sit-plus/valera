@@ -41,21 +41,23 @@ class PendingCredentialReviewTest {
         val review = PendingCredentialReview(manager, this)
         val (first, second, third) = listOf(entry("first"), entry("second"), entry("third"))
         review.replace(listOf(first, second, third))
+        // `replace` copies each entry with its expiry, so the entries under review are not equal to the ones created
+        // here; they are told apart by their prepared credential
         val stored = mutableListOf<PendingCredentialReview.Entry>()
 
         assertFailsWith<IllegalStateException> {
             review.keep {
-                check(it != second) { "Storing failed" }
+                check(it.prepared !== second.prepared) { "Storing failed" }
                 stored.add(it)
             }
         }
 
-        assertEquals(listOf(first), stored)
-        assertEquals(listOf(second, third), review.entries.value)
+        assertEquals(listOf(first.prepared), stored.map { it.prepared })
+        assertEquals(listOf(second.prepared, third.prepared), review.entries.value.map { it.prepared })
 
         assertEquals(2, review.keep { stored.add(it) })
 
-        assertEquals(listOf(first, second, third), stored)
+        assertEquals(listOf(first.prepared, second.prepared, third.prepared), stored.map { it.prepared })
         assertEquals(emptyList(), review.entries.value)
     }
 

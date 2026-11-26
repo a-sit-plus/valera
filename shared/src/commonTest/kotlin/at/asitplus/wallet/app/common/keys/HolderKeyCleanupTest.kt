@@ -3,6 +3,7 @@ package at.asitplus.wallet.app.common.keys
 import at.asitplus.signum.indispensable.CryptoPublicKey
 import at.asitplus.signum.indispensable.josef.ConfirmationClaim
 import at.asitplus.signum.indispensable.josef.toJsonWebKey
+import at.asitplus.wallet.app.common.Configuration
 import at.asitplus.wallet.app.common.SigningUiCallbacks
 import at.asitplus.wallet.app.common.validation.PendingCredentialReview
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
