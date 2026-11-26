@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import at.asitplus.jsonpath.core.NormalizedJsonPath
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.catchingUnlessCancelled
@@ -113,7 +114,7 @@ private fun IsoSubmissionSummaryCard(
         .collectAsState(initial = TrustState.EVALUATING)
     val labeledAttributes = disclosure.credential.labeledDisclosedAttributes(
         scheme = displayCredential.scheme,
-        disclosedAttributes = disclosure.disclosedAttributes,
+        disclosedAttributes = disclosure.disclosedAttributes.map { NormalizedJsonPath() + it.namespace + it.claimName },
         decodeImage = { decodeToBitmap(it) },
     )
 

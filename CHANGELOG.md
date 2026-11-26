@@ -6,6 +6,7 @@
  * Issuing and refresh: Keep the current browser login active when another issuance or refresh asks for a new login. Leave blocked refreshes pending and let users explicitly replace a pending login with “Start a new login.”
  * Update check on Android: When installed from Google Play, ask Google Play for an update and install it from the snackbar with Play's update flow, instead of comparing with the latest version announced on `wallet.a-sit.plus`; when installed otherwise, e.g. from the APK, open the Google Play listing in the Play Store app to update, or the `updateUrl` announced in `check.json`, instead of the website, falling back to the website on devices without Google Play
  * DC API on Android: Register credentials again when the wallet holds many of them, e.g. several PID and mDL credentials with portraits, which failed because the registration exceeded the size Android allows, so that requests found no credentials; register small thumbnails of the pictures for the system's credential picker, and no longer register images and other values longer than 1024 characters for comparison with values a request asks for, as requests do not ask for them
+ * Update to VC-K 10.0.0-SNAPSHOT
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0

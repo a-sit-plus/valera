@@ -164,7 +164,7 @@ suspend fun DCQLCredentialQuery.extractConsentData(): DcqlConsentData {
     // assuming all claims path pointers are single claim references
     val singleReferenceClaimsQueries = this.claims?.associateWith {
         when (it) {
-            is DCQLJsonClaimsQuery -> JsonClaimReference(it.path.toNormalizedJsonPathUntilWildcard())
+            is DCQLJsonClaimsQuery -> JsonClaimReference(it.path)
 
             is DCQLIsoMdocClaimsQuery -> MdocClaimReference(namespace = it.namespace, claimName = it.claimName)
 

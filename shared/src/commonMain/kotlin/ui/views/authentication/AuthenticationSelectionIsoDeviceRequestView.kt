@@ -18,6 +18,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.catchingUnwrapped
+import at.asitplus.jsonpath.core.NormalizedJsonPath
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.heading_label_select_data
 import at.asitplus.valera.resources.label_registration_cert_request
@@ -113,7 +114,7 @@ private fun IsoDeviceRequestCredentialSelectionCard(
     val displayCredential = resolvedCredential ?: return
     val labeledAttributes = disclosure.credential.labeledDisclosedAttributes(
         scheme = displayCredential.scheme,
-        disclosedAttributes = disclosure.disclosedAttributes,
+        disclosedAttributes = disclosure.disclosedAttributes.map { NormalizedJsonPath() + it.namespace + it.claimName },
         decodeImage = { imageDecoder(it) },
     )
 

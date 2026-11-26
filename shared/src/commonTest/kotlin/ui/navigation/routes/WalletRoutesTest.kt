@@ -4,9 +4,9 @@ import at.asitplus.iso.DocRequest
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
-import at.asitplus.jsonpath.core.NormalizedJsonPath
 import at.asitplus.openid.AuthenticationRequestParameters
 import at.asitplus.openid.RequestParametersFrom
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.app.common.LoadingMessageKey
@@ -126,8 +126,8 @@ class WalletRoutesTest {
             credentialTypeValidity = true,
             credentialAttributesValidity = listOf(
                 MdocClaimReference(docType, "given_name") to true,
-                // NormalizedJsonPath is a list, which must not break the polymorphic serialization of the reference
-                JsonClaimReference(NormalizedJsonPath() + "address" + 0u) to false,
+                // DCQLClaimsPathPointer is a list, which must not break the polymorphic serialization of the reference
+                JsonClaimReference(DCQLClaimsPathPointer("address") + 0u) to false,
             ),
         )
         val unregistered = UnregisteredRequestUi(WrpCredentialRequest.WrpDocRequest(docRequest), requestDataValidity)

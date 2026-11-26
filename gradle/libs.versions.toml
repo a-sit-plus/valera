@@ -1,5 +1,7 @@
 [versions]
-vck="9.0.0"
+vck="10.0.0-SNAPSHOT"
+# VC-K 10 no longer brings JSONPath along
+jsonpath = "4.0.0"
 
 agp = "9.1.1"
 kotlin = "2.4.10"
@@ -86,6 +88,7 @@ vck = {group= "at.asitplus.wallet", name="vck", version.ref = "vck"}
 vck-openid = {group= "at.asitplus.wallet", name="vck-openid", version.ref = "vck"}
 vck-openid-ktor = {group= "at.asitplus.wallet", name="vck-openid-ktor", version.ref = "vck"}
 vck-longfellow = {group= "at.asitplus.wallet", name="vck-longfellow", version.ref = "vck"}
+jsonpath4k = { group = "at.asitplus", name = "jsonpath4k", version.ref = "jsonpath" }
 warden-supreme = { module = "at.asitplus.warden:supreme-client", version.ref = "warden-supreme" }
 
 #multipazz workaround

@@ -7,6 +7,7 @@ import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalCredentialMatch
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalQueryMatchingResult
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
+import at.asitplus.wallet.lib.data.MdocClaimReference
 import io.github.z4kn4fein.semver.Version
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,8 +39,8 @@ class AuthenticationSelectionIsoDeviceRequestViewModelTest {
         assertEquals(listOf(0, 1), disclosures.map { it.docRequestIndex })
         assertEquals(listOf("second", "second"), disclosures.map { it.credential })
         assertEquals(
-            listOf("$['ns']['given_name']", "$['ns']['family_name']"),
-            disclosures.map { it.disclosedAttributes.single().toString() },
+            listOf(MdocClaimReference("ns", "given_name"), MdocClaimReference("ns", "family_name")),
+            disclosures.map { it.disclosedAttributes.single() },
         )
     }
 

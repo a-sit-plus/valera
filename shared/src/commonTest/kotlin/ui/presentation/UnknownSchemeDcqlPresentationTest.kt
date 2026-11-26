@@ -126,13 +126,11 @@ class UnknownSchemeDcqlPresentationTest {
         val requestUrl = verifier.createAuthnRequest(
             OpenId4VpRequestOptions(
                 presentationRequest = CredentialPresentationRequestBuilder(
-                    credentials = setOf(
-                        RequestOptionsCredential(
-                            credentialScheme = scheme,
-                            representation = representation,
-                            attributePaths = requestedAttributes?.map { DCQLClaimsPathPointer(it) }?.toSet(),
-                        )
-                    ),
+                    RequestOptionsCredential(
+                        credentialScheme = scheme,
+                        representation = representation,
+                        attributePaths = requestedAttributes?.map { DCQLClaimsPathPointer(it) }?.toSet(),
+                    ).toRequestedCredential(),
                 ).toDCQLRequest(),
                 responseMode = ResponseMode.DirectPost,
                 responseUrl = RESPONSE_URL,
@@ -206,7 +204,7 @@ class UnknownSchemeDcqlPresentationTest {
             val presentation = presentationValidation.presentation
                 ?: throw presentationValidation.rejection() ?: IllegalStateException("Presentation rejected")
             val disclosedClaims = when (presentation) {
-                is ValidatedPresentation.SdJwt -> presentation.credential.disclosures.values.map { it.claimName }
+                is ValidatedPresentation.SdJwt -> presentation.credential.decoded.validDisclosures.values.map { it.claimName }
                 is ValidatedPresentation.MdocDocument -> presentation.credential.issuerSigned.namespaces.orEmpty()
                     .values.flatMap { list -> list.entries.map { it.value.elementIdentifier } }
 

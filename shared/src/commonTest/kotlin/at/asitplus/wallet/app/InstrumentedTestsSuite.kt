@@ -313,18 +313,16 @@ private suspend fun createLocalPresentationRequest(): LocalPresentationRequest {
     )
     val requestOptions = OpenId4VpRequestOptions(
         presentationRequest = CredentialPresentationRequestBuilder(
-            credentials = setOf(
-                RequestOptionsCredential(
-                    credentialScheme = pidSdJwtScheme(),
-                    representation = SD_JWT,
-                    attributePaths = setOf(
-                        DCQLClaimsPathPointer(EuPidSdJwtDataElements.GIVEN_NAME),
-                        DCQLClaimsPathPointer(EuPidSdJwtDataElements.FAMILY_NAME),
-                        DCQLClaimsPathPointer(EuPidSdJwtDataElements.BIRTH_DATE),
-                        DCQLClaimsPathPointer(EuPidSdJwtDataElements.PORTRAIT),
-                    ),
-                )
-            )
+            RequestOptionsCredential(
+                credentialScheme = pidSdJwtScheme(),
+                representation = SD_JWT,
+                attributePaths = setOf(
+                    DCQLClaimsPathPointer(EuPidSdJwtDataElements.GIVEN_NAME),
+                    DCQLClaimsPathPointer(EuPidSdJwtDataElements.FAMILY_NAME),
+                    DCQLClaimsPathPointer(EuPidSdJwtDataElements.BIRTH_DATE),
+                    DCQLClaimsPathPointer(EuPidSdJwtDataElements.PORTRAIT),
+                ),
+            ).toRequestedCredential()
         ).toDCQLRequest()
     )
 

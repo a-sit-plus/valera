@@ -70,23 +70,19 @@ class MetadataCredentialRenderingTest {
         assertEquals(
             "Resident country",
             scheme.getLocalization(
-                JsonClaimReference(
-                    NormalizedJsonPath() + EuPidSdJwtElements.PREFIX_ADDRESS + EuPidSdJwtElements.Address.COUNTRY
-                )
+                JsonClaimReference(EuPidSdJwtElements.PREFIX_ADDRESS, EuPidSdJwtElements.Address.COUNTRY)
             )
         )
         assertEquals(
             "Resident country",
             scheme.getLocalization(
-                JsonClaimReference(NormalizedJsonPath() + EuPidSdJwtElements.ADDRESS_COUNTRY)
+                JsonClaimReference(EuPidSdJwtElements.ADDRESS_COUNTRY)
             )
         )
         assertEquals(
             "Birth country",
             scheme.getLocalization(
-                JsonClaimReference(
-                    NormalizedJsonPath() + EuPidSdJwtElements.PREFIX_PLACE_OF_BIRTH + EuPidSdJwtElements.PlaceOfBirth.COUNTRY
-                )
+                JsonClaimReference(EuPidSdJwtElements.PREFIX_PLACE_OF_BIRTH, EuPidSdJwtElements.PlaceOfBirth.COUNTRY)
             )
         )
     }

@@ -24,6 +24,7 @@ import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
 import at.asitplus.wallet.app.common.thirdParty.kotlinx.serialization.json.leafNodeList
+import at.asitplus.wallet.app.common.toNormalizedJsonPathUntilWildcard
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElement
@@ -188,8 +189,9 @@ private fun SubjectCredentialStore.StoreEntry.presentationAttributes(
                 NormalizedJsonPath() + it.namespace + it.claimName to it.claimValue,
             )
 
-            is DCQLClaimsQueryResult.JsonResult -> it.nodeList.map { node ->
-                node.normalizedJsonPath to node.value
+            // selected claims have concrete paths of names and indices only
+            is DCQLClaimsQueryResult.JsonResult -> it.selectedClaims.map { claim ->
+                claim.path.toNormalizedJsonPathUntilWildcard() to claim.value
             }
         }
     }

@@ -38,7 +38,7 @@ class StoredCredentialValidationTest {
                 disclosedItems = emptyList(),
                 requiredClaims = RequiredClaimsValidation(NotApplicable),
                 holderBinding = NotApplicable,
-                timeliness = TimelinessValidation(Passed, details = null),
+                timeliness = TimelinessValidation(Passed, validity = null),
                 status = StatusValidation(claim = NotApplicable, agreement = NotApplicable),
             ),
             policy = ValidationPolicies.strict,
