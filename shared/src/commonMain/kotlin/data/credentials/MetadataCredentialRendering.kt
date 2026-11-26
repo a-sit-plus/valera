@@ -1,11 +1,16 @@
 package data.credentials
 
+import at.asitplus.openid.ClaimDescription
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentString
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment
 import at.asitplus.wallet.app.common.memberName
 import at.asitplus.wallet.app.common.toDisplayString
 import at.asitplus.wallet.lib.data.CredentialScheme
+import at.asitplus.wallet.lib.data.VcDataModelConstants
+import at.asitplus.wallet.lib.data.VcJwtCredentialScheme
+import at.asitplus.wallet.lib.data.vcJwtQualifiedClaimDescriptions
 
 // Helpers to drive a generic credential UI from SD-JWT VC Type Metadata claim descriptions, for schemes that have
 // no bespoke renderer (e.g. resolved from remote type metadata into an Extracted*CredentialScheme).
@@ -20,7 +25,21 @@ fun namesPathOf(names: List<String>): DCQLClaimsPathPointer? =
 
 /** Localized display label for [path] from this scheme's type-metadata claim descriptions, or null. */
 fun CredentialScheme.metadataLabel(path: DCQLClaimsPathPointer, locale: String = "en"): String? =
-    metadataLabelCandidatePaths(path).firstNotNullOfOrNull { metadataLabelExact(it, locale) }
+    metadataLabelCandidatePaths(path).firstNotNullOfOrNull { claimDescriptions.labelOf(it, locale) }
+        ?: (this as? VcJwtCredentialScheme)?.subjectClaimLabel(path, locale)
+
+/**
+ * The label of a claim of a W3C VC whose path is relative to the credential subject on one side only: DCQL claims
+ * paths start at the root of the VC (OpenID4VP 1.0, B.1.2), e.g. `["credentialSubject", "given_name"]`, while a stored
+ * VC lists the claims of its subject, e.g. `["given_name"]`, and the claim descriptions of a scheme use either form,
+ * see [vcJwtQualifiedClaimDescriptions]. Both [path] and the claim descriptions are compared starting at the root.
+ */
+private fun VcJwtCredentialScheme.subjectClaimLabel(path: DCQLClaimsPathPointer, locale: String): String? =
+    vcJwtQualifiedClaimDescriptions.labelOf(path.qualifiedWithCredentialSubject(), locale)
+
+private fun DCQLClaimsPathPointer.qualifiedWithCredentialSubject(): DCQLClaimsPathPointer =
+    if ((first() as? DCQLClaimsPathPointerSegment.NameSegment)?.name == VcDataModelConstants.CREDENTIAL_SUBJECT) this
+    else DCQLClaimsPathPointer(VcDataModelConstants.CREDENTIAL_SUBJECT) + this
 
 /**
  * Display label for the claim at [path], e.g. one an issuer left out: from this scheme's type-metadata claim
@@ -42,8 +61,8 @@ fun DCQLClaimsPathPointer.genericLabel(): String =
 /** Registered JWT claims rendered in dedicated cards (or not at all) rather than in attribute lists. */
 val HIDDEN_TOP_LEVEL_CLAIMS = setOf("status", "cnf", "vct", "iat", "iss", "nbf", "exp", "sub")
 
-private fun CredentialScheme.metadataLabelExact(path: DCQLClaimsPathPointer, locale: String): String? {
-    val claim = claimDescriptions.firstOrNull { it.path.toNamesPathOrNull() == path } ?: return null
+private fun Collection<ClaimDescription>.labelOf(path: DCQLClaimsPathPointer, locale: String): String? {
+    val claim = firstOrNull { it.path.toNamesPathOrNull() == path } ?: return null
     val displays = claim.display ?: return null
     return (displays.firstOrNull { it.locale?.startsWith(locale) == true } ?: displays.firstOrNull())?.name
 }

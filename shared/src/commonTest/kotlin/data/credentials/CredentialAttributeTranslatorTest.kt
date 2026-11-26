@@ -12,6 +12,7 @@ import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupidsdjwt.EU_PID_SD_JWT_VCT
 import at.asitplus.wallet.lib.data.ExtractedIsoMdocCredentialScheme
 import at.asitplus.wallet.lib.data.ExtractedSdJwtCredentialScheme
+import at.asitplus.wallet.lib.data.ExtractedVcJwtCredentialScheme
 import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.mdl.MDL_DOCTYPE
@@ -87,6 +88,35 @@ class MetadataCredentialRenderingTest {
         )
     }
 
+    /** DCQL claims paths of a W3C VC start at its root (OpenID4VP 1.0, B.1.2), a stored VC lists its subject's claims. */
+    @Test
+    fun mapsVcJwtClaimLabelsOfSubjectRelativeMetadata() {
+        val scheme = ExtractedVcJwtCredentialScheme(
+            vcType = VC_TYPE,
+            claimDescriptions = setOf(claimDescription("Given name", "given_name")),
+        )
+
+        assertEquals("Given name", scheme.getLocalization(JsonClaimReference("credentialSubject", "given_name")))
+        assertEquals("Given name", scheme.metadataLabel(DCQLClaimsPathPointer("given_name")))
+        assertNull(scheme.getLocalization(JsonClaimReference("issuer", "given_name")))
+    }
+
+    @Test
+    fun mapsVcJwtClaimLabelsOfMetadataStartingAtTheRootOfTheVc() {
+        val scheme = ExtractedVcJwtCredentialScheme(
+            vcType = VC_TYPE,
+            claimDescriptions = setOf(
+                claimDescription("Given name", "credentialSubject", "given_name"),
+                claimDescription("Issuer", "issuer"),
+            ),
+            vcJwtClaimPathsAreQualified = true,
+        )
+
+        assertEquals("Given name", scheme.getLocalization(JsonClaimReference("credentialSubject", "given_name")))
+        assertEquals("Given name", scheme.metadataLabel(DCQLClaimsPathPointer("given_name")))
+        assertEquals("Issuer", scheme.getLocalization(JsonClaimReference("issuer")))
+    }
+
     @Test
     fun mapsJwtMetadataLabelsByClaimName() {
         assertEquals(Res.string.jwt_claim_label_iss, jwtClaimLabel("iss"))
@@ -94,6 +124,8 @@ class MetadataCredentialRenderingTest {
         assertNull(jwtClaimLabel("kid"))
     }
 }
+
+private const val VC_TYPE = "SyntheticVcJwtCredential"
 
 private fun mdlScheme() = ExtractedIsoMdocCredentialScheme(
     isoDocType = MDL_DOCTYPE,
