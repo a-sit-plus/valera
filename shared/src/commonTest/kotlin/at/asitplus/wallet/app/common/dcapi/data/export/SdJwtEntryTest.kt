@@ -1,6 +1,6 @@
 package at.asitplus.wallet.app.common.dcapi.data.export
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.cbor.Cbor
 import kotlinx.serialization.decodeFromByteArray
@@ -21,8 +21,8 @@ class SdJwtEntryTest {
         claims = Json.parseToJsonElement(json).jsonObject,
         attributeLabel = { path ->
             when (path) {
-                NormalizedJsonPath() + "family_name" -> "Family name"
-                NormalizedJsonPath() + "addresses" + "country" -> "Country"
+                DCQLClaimsPathPointer("family_name") -> "Family name"
+                DCQLClaimsPathPointer("addresses", "country") -> "Country"
                 else -> null
             }
         },

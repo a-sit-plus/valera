@@ -1,7 +1,8 @@
 package at.asitplus.wallet.app.common.dcapi.data.export
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.wallet.app.common.child
+import at.asitplus.wallet.app.common.namesOnly
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,19 +27,21 @@ data class SdJwtClaimNode(
     companion object {
         fun fromJson(
             json: JsonElement,
-            attributeLabel: (NormalizedJsonPath) -> String?,
-        ): SdJwtClaimNode = fromJson(json, NormalizedJsonPath(), "", attributeLabel)
+            attributeLabel: (DCQLClaimsPathPointer) -> String?,
+        ): SdJwtClaimNode = fromJson(json, null, "", attributeLabel)
 
+        /** [path] is `null` for the root of the claims, which has no label. */
         private fun fromJson(
             json: JsonElement,
-            path: NormalizedJsonPath,
+            path: DCQLClaimsPathPointer?,
             fallbackName: String,
-            attributeLabel: (NormalizedJsonPath) -> String?,
+            attributeLabel: (DCQLClaimsPathPointer) -> String?,
         ): SdJwtClaimNode {
             // Metadata paths commonly omit array indices; preserve the exact path for lookup first.
-            val metadataPath = NormalizedJsonPath(path.filterIsInstance<NormalizedJsonPathSegment.NameSegment>())
-            val displayName = attributeLabel(path)
-                ?: if (metadataPath != path) attributeLabel(metadataPath) ?: fallbackName else fallbackName
+            val metadataPath = path?.namesOnly()
+            val displayName = path?.let(attributeLabel)
+                ?: metadataPath?.takeIf { it != path }?.let(attributeLabel)
+                ?: fallbackName
             val displayValue = (if (json is JsonPrimitive) json.content else json.toString()).safeSubstring(128)
             return when (json) {
                 is JsonObject -> SdJwtClaimNode(
@@ -46,7 +49,7 @@ data class SdJwtClaimNode(
                     displayName = displayName,
                     displayValue = displayValue,
                     members = json.mapValues { (name, child) ->
-                        fromJson(child, path + name, name, attributeLabel)
+                        fromJson(child, path.child(name), name, attributeLabel)
                     },
                 )
                 is JsonArray -> SdJwtClaimNode(
@@ -54,7 +57,7 @@ data class SdJwtClaimNode(
                     displayName = displayName,
                     displayValue = displayValue,
                     elements = json.mapIndexed { index, child ->
-                        fromJson(child, path + index.toUInt(), displayName, attributeLabel)
+                        fromJson(child, path.child(index.toUInt()), displayName, attributeLabel)
                     },
                 )
                 JsonNull -> SdJwtClaimNode(kind = "null", displayName = displayName, displayValue = displayValue)

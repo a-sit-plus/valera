@@ -1,9 +1,9 @@
 package data.credentials
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
 import at.asitplus.openid.ClaimDescription
 import at.asitplus.openid.DisplayProperties
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.jwt_claim_label_exp
 import at.asitplus.valera.resources.jwt_claim_label_iss
@@ -36,7 +36,7 @@ class MetadataCredentialRenderingTest {
         )
         assertEquals(
             "Family name",
-            scheme.metadataLabel(NormalizedJsonPath() + MobileDrivingLicenceDataElements.FAMILY_NAME)
+            scheme.metadataLabel(DCQLClaimsPathPointer(MobileDrivingLicenceDataElements.FAMILY_NAME))
         )
         assertNull(
             scheme.getLocalization(
@@ -55,7 +55,7 @@ class MetadataCredentialRenderingTest {
                 MdocClaimReference(EU_PID_DOCTYPE, EuPidMdocElements.GIVEN_NAME)
             )
         )
-        assertEquals("Given name", scheme.metadataLabel(NormalizedJsonPath() + EuPidMdocElements.GIVEN_NAME))
+        assertEquals("Given name", scheme.metadataLabel(DCQLClaimsPathPointer(EuPidMdocElements.GIVEN_NAME)))
         assertNull(
             scheme.getLocalization(
                 MdocClaimReference("other", EuPidMdocElements.GIVEN_NAME)

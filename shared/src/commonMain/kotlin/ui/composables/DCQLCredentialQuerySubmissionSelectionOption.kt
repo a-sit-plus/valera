@@ -17,14 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.KmmResult
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
-import at.asitplus.wallet.app.common.thirdParty.kotlinx.serialization.json.leafNodeList
-import at.asitplus.wallet.app.common.toNormalizedJsonPathUntilWildcard
+import at.asitplus.wallet.app.common.thirdParty.kotlinx.serialization.json.leafClaims
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElement
@@ -172,27 +171,21 @@ private sealed interface CredentialPreviewState {
 
 private fun SubjectCredentialStore.StoreEntry.presentationAttributes(
     matchingResult: KmmResult<DCQLCredentialQueryMatchingResult>,
-): List<Pair<NormalizedJsonPath, Any>> = when (val result = matchingResult.getOrNull()) {
+): List<Pair<DCQLClaimsPathPointer, Any>> = when (val result = matchingResult.getOrNull()) {
     null,
-    AllClaimsMatchingResult -> allClaims().leafNodeList().map {
-        it.normalizedJsonPath to it.value
-    }
+    AllClaimsMatchingResult -> allClaims().leafClaims()
 
     // only claims that are not selectively disclosable will be presented
-    AllMandatoryClaimsMatchingResult -> mandatoryClaims().leafNodeList().map {
-        it.normalizedJsonPath to it.value
-    }
+    AllMandatoryClaimsMatchingResult -> mandatoryClaims().leafClaims()
 
     is ClaimsQueryResults -> result.claimsQueryResults.flatMap {
         when (it) {
             is DCQLClaimsQueryResult.IsoMdocResult -> listOf(
-                NormalizedJsonPath() + it.namespace + it.claimName to it.claimValue,
+                DCQLClaimsPathPointer(it.namespace, it.claimName) to it.claimValue,
             )
 
             // selected claims have concrete paths of names and indices only
-            is DCQLClaimsQueryResult.JsonResult -> it.selectedClaims.map { claim ->
-                claim.path.toNormalizedJsonPathUntilWildcard() to claim.value
-            }
+            is DCQLClaimsQueryResult.JsonResult -> it.selectedClaims.map { claim -> claim.path to claim.value }
         }
     }
 }

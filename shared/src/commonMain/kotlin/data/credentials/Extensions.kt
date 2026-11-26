@@ -2,7 +2,8 @@ package data.credentials
 
 import androidx.compose.ui.graphics.ImageBitmap
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.wallet.app.common.child
 import at.asitplus.wallet.app.common.memberName
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.agent.representation
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.getLocalization
@@ -35,14 +36,14 @@ fun SubjectCredentialStore.StoreEntry.toCredentialAdapter(
 
 
 class FallbackCredentialAdapter(
-    genericAttributeList: List<Pair<NormalizedJsonPath, Any>>,
+    genericAttributeList: List<Pair<DCQLClaimsPathPointer, Any>>,
     val credential: SubjectCredentialStore.StoreEntry,
     override val scheme: CredentialScheme,
 ) : CredentialAdapter() {
     // trying our best to map the values to attributes
     private val mapping = genericAttributeList.toMap()
 
-    override fun getAttribute(path: NormalizedJsonPath): Attribute? = mapping[path]
+    override fun getAttribute(path: DCQLClaimsPathPointer): Attribute? = mapping[path]
         ?.let { Attribute.fromValue(it) }
 
     override val representation = credential.representation
@@ -56,14 +57,14 @@ class FallbackCredentialAdapter(
  * with a null attribute, so the UI can still show their label.
  */
 fun CredentialAdapter.labeledPresentationAttributes(
-    attributes: List<Pair<NormalizedJsonPath, Any>>,
+    attributes: List<Pair<DCQLClaimsPathPointer, Any>>,
 ): List<Pair<String, Attribute?>> = attributes
     .filterNot { (path, _) -> path.memberName(0) in HIDDEN_TOP_LEVEL_CLAIMS }
     .map { (path, value) ->
         val attribute = catchingUnwrapped { getAttribute(path) }.getOrNull()
             ?: Attribute.fromValue(value)
         val label = scheme.getLocalization(path)
-            ?: path.lastOrNull()?.let { scheme.getLocalization(NormalizedJsonPath(it)) }
+            ?: scheme.getLocalization(DCQLClaimsPathPointer(path.last()))
             ?: path.genericLabel()
         label to attribute
     }
@@ -78,22 +79,22 @@ fun CredentialAdapter.labeledPresentationAttributes(
  * render therefore falls back to the raw stored value, and one that has no display representation at all (e.g. raw
  * bytes) to a label-only row.
  *
- * The requested paths are built by the matching layer, not by [toGenericAttributeList], and [NormalizedJsonPath] has
- * no value equality, so the stored values are looked up by normalised path string.
+ * The requested paths are built by the matching layer, not by [toGenericAttributeList]; the stored values are looked
+ * up by path.
  */
 fun SubjectCredentialStore.StoreEntry.labeledDisclosedAttributes(
     scheme: CredentialScheme,
-    disclosedAttributes: Collection<NormalizedJsonPath>,
+    disclosedAttributes: Collection<DCQLClaimsPathPointer>,
     decodeImage: (ByteArray) -> Result<ImageBitmap>,
 ): List<Pair<String, Attribute?>> {
     val adapter = toCredentialAdapter(scheme, decodeImage)
     // only flattened when a path does not resolve through the adapter, which is the uncommon case
-    val storedValues by lazy { toGenericAttributeList().associate { (path, value) -> path.toString() to value } }
+    val storedValues by lazy { toGenericAttributeList().toMap() }
     return disclosedAttributes.map { path ->
         val attribute = catchingUnwrapped { adapter.getAttribute(path) }.getOrNull()
-            ?: storedValues[path.toString()]?.let { Attribute.fromValue(it) }
+            ?: storedValues[path]?.let { Attribute.fromValue(it) }
         val label = scheme.getLocalization(path)
-            ?: path.lastOrNull()?.let { scheme.getLocalization(NormalizedJsonPath(it)) }
+            ?: scheme.getLocalization(DCQLClaimsPathPointer(path.last()))
             ?: path.genericLabel()
         label to attribute
     }
@@ -104,7 +105,7 @@ fun SubjectCredentialStore.StoreEntry.labeledDisclosedAttributes(
  * SD-JWT VC Type Metadata (nested SD-JWT objects become multi-segment paths; ISO mdoc claims become
  * `[namespace, element]`). Used to render credentials that have no bespoke adapter.
  */
-fun SubjectCredentialStore.StoreEntry.toGenericAttributeList(): List<Pair<NormalizedJsonPath, Any>> =
+fun SubjectCredentialStore.StoreEntry.toGenericAttributeList(): List<Pair<DCQLClaimsPathPointer, Any>> =
     when (this) {
         is SubjectCredentialStore.StoreEntry.SdJwt ->
             toComplexJson()?.flattenToAttributePaths() ?: emptyList()
@@ -112,7 +113,7 @@ fun SubjectCredentialStore.StoreEntry.toGenericAttributeList(): List<Pair<Normal
         is SubjectCredentialStore.StoreEntry.Iso ->
             toNamespaceAttributeMap()?.flatMap { (namespace, elements) ->
                 elements.mapNotNull { (id, value) ->
-                    (NormalizedJsonPath() + namespace + id) to value
+                    DCQLClaimsPathPointer(namespace, id) to value
                 }
             } ?: emptyList()
 
@@ -120,9 +121,9 @@ fun SubjectCredentialStore.StoreEntry.toGenericAttributeList(): List<Pair<Normal
     }
 
 private fun JsonObject.flattenToAttributePaths(
-    prefix: NormalizedJsonPath = NormalizedJsonPath(),
-): List<Pair<NormalizedJsonPath, Any>> = entries.flatMap { (key, value) ->
-    val path = prefix + key
+    prefix: DCQLClaimsPathPointer? = null,
+): List<Pair<DCQLClaimsPathPointer, Any>> = entries.flatMap { (key, value) ->
+    val path = prefix.child(key)
     when (value) {
         is JsonObject -> value.flattenToAttributePaths(path)
         is JsonNull -> emptyList()

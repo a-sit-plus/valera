@@ -1,7 +1,7 @@
 package data.credentials
 
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.signum.indispensable.io.Base64Strict
 import at.asitplus.signum.indispensable.io.Base64UrlStrict
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
@@ -22,7 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Instant
 
 abstract class CredentialAdapter {
-    abstract fun getAttribute(path: NormalizedJsonPath): Attribute?
+    abstract fun getAttribute(path: DCQLClaimsPathPointer): Attribute?
 
     protected fun Any?.toLocalDateOrNull() =
         (this as? LocalDate?) ?: toString().let { catchingUnwrapped { LocalDate.parse(it) }.getOrNull() }

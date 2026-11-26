@@ -1,6 +1,6 @@
 package data.credentials
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import data.PersonalDataCategory
 import at.asitplus.wallet.eupid.EuPidDataElements as Attributes
 
@@ -15,7 +15,7 @@ object EuPidCredentialAttributeCategorization : CredentialAttributeCategorizatio
                 PORTRAIT,
                 NATIONALITY,
                 SEX,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
 
         PersonalDataCategory.BirthData to with(Attributes) {
@@ -23,7 +23,7 @@ object EuPidCredentialAttributeCategorization : CredentialAttributeCategorizatio
                 GIVEN_NAME_BIRTH,
                 FAMILY_NAME_BIRTH,
                 PLACE_OF_BIRTH,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
 
         PersonalDataCategory.ResidenceData to with(Attributes) {
@@ -35,7 +35,7 @@ object EuPidCredentialAttributeCategorization : CredentialAttributeCategorizatio
                 RESIDENT_COUNTRY,
                 RESIDENT_STATE,
                 RESIDENT_ADDRESS,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
 
         PersonalDataCategory.Metadata to with(Attributes) {
@@ -47,7 +47,7 @@ object EuPidCredentialAttributeCategorization : CredentialAttributeCategorizatio
                 ISSUING_AUTHORITY,
                 ISSUING_JURISDICTION,
                 PERSONAL_ADMINISTRATIVE_NUMBER,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
     ),
 
@@ -61,6 +61,6 @@ object EuPidCredentialAttributeCategorization : CredentialAttributeCategorizatio
             LOCATION_STATUS,
         )
     }.map {
-        NormalizedJsonPath() + it
+        DCQLClaimsPathPointer(it)
     },
 )

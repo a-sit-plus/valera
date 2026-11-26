@@ -13,8 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.error_complex_dcql_query
 import at.asitplus.valera.resources.error_invalid_dcql_query
@@ -23,9 +23,10 @@ import at.asitplus.wallet.app.common.DcqlConsentData
 import at.asitplus.wallet.app.common.IsoDeviceRequestConsentData
 import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.extractConsentData
-import at.asitplus.wallet.app.common.toNormalizedJsonPathUntilWildcard
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.getLocalization
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.uiLabel
+import at.asitplus.wallet.app.common.toDisplayString
+import at.asitplus.wallet.app.common.untilWildcard
 import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.ConstantIndex
@@ -122,8 +123,8 @@ fun DcqlRequestPreview(
             zkMode = zkMode,
             attributes = attributePaths?.map {
                 when (it) {
-                    is MdocClaimReference -> NormalizedJsonPath() + it.namespace + it.claimName
-                    is JsonClaimReference -> it.path.toNormalizedJsonPathUntilWildcard()
+                    is MdocClaimReference -> DCQLClaimsPathPointer(it.namespace, it.claimName)
+                    is JsonClaimReference -> it.path.untilWildcard()
                     null -> null
                 }
             }?.associateWith { false },
@@ -145,8 +146,8 @@ internal fun PresentationRequestLoadingIndicator() {
 fun RequestedCredentialPreview(
     scheme: CredentialScheme,
     representation: ConstantIndex.CredentialRepresentation,
-    attributes: Map<NormalizedJsonPath?, Boolean>?,
-    intendsToRetain: (NormalizedJsonPath) -> Boolean = { false },
+    attributes: Map<DCQLClaimsPathPointer?, Boolean>?,
+    intendsToRetain: (DCQLClaimsPathPointer) -> Boolean = { false },
     zkMode: ZkMode = ZkMode.UNKNOWN,
 ) {
     val schemeName = scheme.uiLabel()
@@ -165,8 +166,8 @@ fun RequestedCredentialPreview(
             val label = catchingUnwrapped {
                 scheme.getLocalization(path)
                     ?: representation.getMetadataLocalization(path)?.let { stringResource(it) }
-                    ?: path.toShorthandNameSegmentNotationWherePossible().removePrefix("$.")
-            }.getOrElse { path.toShorthandNameSegmentNotationWherePossible().removePrefix("$.") }
+                    ?: path.toDisplayString()
+            }.getOrElse { path.toDisplayString() }
             if (intendsToRetain(path)) "$label ($intentToRetainText)" else label
         }
     }
@@ -177,9 +178,7 @@ fun RequestedCredentialPreview(
     )
 }
 
-fun ConstantIndex.CredentialRepresentation.getMetadataLocalization(path: NormalizedJsonPath): StringResource? {
-    val firstSegment = path.firstOrNull()?.let {
-        it as? NormalizedJsonPathSegment.NameSegment
-    } ?: return null
-    return if (this == ConstantIndex.CredentialRepresentation.ISO_MDOC) null else jwtClaimLabel(firstSegment.memberName)
+fun ConstantIndex.CredentialRepresentation.getMetadataLocalization(path: DCQLClaimsPathPointer): StringResource? {
+    val firstSegment = path.first() as? DCQLClaimsPathPointerSegment.NameSegment ?: return null
+    return if (this == ConstantIndex.CredentialRepresentation.ISO_MDOC) null else jwtClaimLabel(firstSegment.name)
 }

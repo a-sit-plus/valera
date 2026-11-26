@@ -1,7 +1,5 @@
 package at.asitplus.wallet.app.common.dcapi.data.export
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment
 import at.asitplus.signum.indispensable.cosef.io.Base16Strict
 import io.matthewnelson.encoding.core.Encoder.Companion.encodeToString
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,15 +11,6 @@ internal fun Any.toCustomString(): String = when (this) {
     is JsonPrimitive -> this.contentOrNull ?: this.toString()
     else -> this.toString()
 }
-
-internal fun String.toJsonPath() = NormalizedJsonPath(
-    NormalizedJsonPathSegment.NameSegment(this)
-)
-
-internal fun NormalizedJsonPath.toDcqlPathKey() =
-    filterIsInstance<NormalizedJsonPathSegment.NameSegment>()
-        .joinToString(".") { it.memberName }
-        .ifEmpty { toString() }
 
 /**
  * Longest value exported for comparison with the values a DCQL query requests. Longer values, e.g. embedded images,

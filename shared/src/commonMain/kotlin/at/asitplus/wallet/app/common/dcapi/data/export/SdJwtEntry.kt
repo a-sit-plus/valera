@@ -1,6 +1,6 @@
 package at.asitplus.wallet.app.common.dcapi.data.export
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -21,7 +21,7 @@ data class SdJwtEntry(
             jwtId: String,
             verifiableCredentialType: String,
             claims: JsonObject,
-            attributeLabel: (NormalizedJsonPath) -> String?,
+            attributeLabel: (DCQLClaimsPathPointer) -> String?,
         ): SdJwtEntry = SdJwtEntry(
             jwtId = jwtId,
             verifiableCredentialType = verifiableCredentialType,

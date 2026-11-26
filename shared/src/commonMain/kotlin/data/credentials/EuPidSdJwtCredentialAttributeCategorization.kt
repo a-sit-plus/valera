@@ -1,6 +1,6 @@
 package data.credentials
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import data.PersonalDataCategory
 import at.asitplus.wallet.eupidsdjwt.EuPidSdJwtDataElements as SdJwtAttributes
 
@@ -14,7 +14,7 @@ object EuPidSdJwtCredentialAttributeCategorization : CredentialAttributeCategori
                 PORTRAIT,
                 NATIONALITIES,
                 SEX,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
 
         PersonalDataCategory.BirthData to with(SdJwtAttributes) {
@@ -24,7 +24,7 @@ object EuPidSdJwtCredentialAttributeCategorization : CredentialAttributeCategori
                 PLACE_OF_BIRTH_LOCALITY,
                 PLACE_OF_BIRTH_COUNTRY,
                 PLACE_OF_BIRTH_REGION,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
 
         PersonalDataCategory.ResidenceData to with(SdJwtAttributes) {
@@ -36,7 +36,7 @@ object EuPidSdJwtCredentialAttributeCategorization : CredentialAttributeCategori
                 ADDRESS_COUNTRY,
                 ADDRESS_REGION,
                 ADDRESS_FORMATTED,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
 
         PersonalDataCategory.Metadata to with(SdJwtAttributes) {
@@ -48,7 +48,7 @@ object EuPidSdJwtCredentialAttributeCategorization : CredentialAttributeCategori
                 ISSUING_AUTHORITY,
                 ISSUING_JURISDICTION,
                 PERSONAL_ADMINISTRATIVE_NUMBER,
-            ).map { NormalizedJsonPath() + it to null }
+            ).map { DCQLClaimsPathPointer(it) to null }
         },
         // AgeData category dropped: EU PID SD-JWT (vck core) no longer models age_equal_or_over claims.
     ),
@@ -63,6 +63,6 @@ object EuPidSdJwtCredentialAttributeCategorization : CredentialAttributeCategori
             TRUST_ANCHOR,
         )
     }.map {
-        NormalizedJsonPath() + it
+        DCQLClaimsPathPointer(it)
     },
 )

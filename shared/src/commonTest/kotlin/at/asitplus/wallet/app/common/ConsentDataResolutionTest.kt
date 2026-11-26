@@ -5,9 +5,8 @@ import at.asitplus.iso.DocRequest
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment.NameSegment
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.NameSegment
 import at.asitplus.openid.dcql.DCQLClaimsQueryList
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLJsonClaimsQuery
@@ -57,8 +56,8 @@ class ConsentDataResolutionTest {
 
         assertEquals(TEST_LABEL, consentData.scheme.getLocalization(consentData.attributes.single()))
         assertEquals(
-            NormalizedJsonPath(NameSegment(TEST_NAMESPACE), NameSegment("family_name")).toString(),
-            consentData.attributes.single().toString(),
+            DCQLClaimsPathPointer(TEST_NAMESPACE, "family_name"),
+            consentData.attributes.single(),
         )
     }
 
@@ -181,14 +180,12 @@ class ConsentDataResolutionTest {
         val (familyName, givenName) = consentData.attributes
         assertEquals(
             listOf("family_name", "given_name"),
-            consentData.attributes.map { (it.last() as NameSegment).memberName },
+            consentData.attributes.map { (it.last() as NameSegment).name },
         )
         assertTrue(consentData.intendsToRetain(familyName))
         assertFalse(consentData.intendsToRetain(givenName))
-        // the request is resolved into fresh path instances, and NormalizedJsonPath has no value equality
-        assertTrue(
-            consentData.intendsToRetain(NormalizedJsonPath(NameSegment(TEST_NAMESPACE), NameSegment("family_name")))
-        )
+        // the request is resolved into fresh path instances, which are compared by value
+        assertTrue(consentData.intendsToRetain(DCQLClaimsPathPointer(TEST_NAMESPACE, "family_name")))
     }
 
     private fun deviceRequest(

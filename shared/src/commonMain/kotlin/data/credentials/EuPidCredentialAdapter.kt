@@ -2,11 +2,11 @@ package data.credentials
 
 import androidx.compose.ui.graphics.ImageBitmap
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.app.common.memberName
-import at.asitplus.wallet.app.common.minus
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isEuPid
+import at.asitplus.wallet.app.common.withoutName
 import at.asitplus.wallet.eupid.EU_PID_DOCTYPE
 import at.asitplus.wallet.eupid.IsoIec5218Gender
 import at.asitplus.wallet.eupid.PlaceOfBirth
@@ -30,8 +30,8 @@ sealed class EuPidCredentialAdapter(
     private val decodePortrait: (ByteArray) -> Result<ImageBitmap>,
 ) : CredentialAdapter() {
 
-    override fun getAttribute(path: NormalizedJsonPath) =
-        path.minus(EU_PID_DOCTYPE).let {
+    override fun getAttribute(path: DCQLClaimsPathPointer) =
+        path.withoutName(EU_PID_DOCTYPE)?.let {
             it.memberName(0)?.let { claim ->
                 mdocClaimToAttribute(EU_PID_DOCTYPE, claim) ?: sdJwtPathToAttribute(it)
             } ?: sdJwtPathToAttribute(it)
@@ -130,7 +130,7 @@ sealed class EuPidCredentialAdapter(
             }
         }
 
-    private fun sdJwtPathToAttribute(path: NormalizedJsonPath): Attribute? = with(SdJwtAttributes) {
+    private fun sdJwtPathToAttribute(path: DCQLClaimsPathPointer): Attribute? = with(SdJwtAttributes) {
         when (path.memberName(0)) {
             GIVEN_NAME -> Attribute.fromValue(givenName)
             FAMILY_NAME -> Attribute.fromValue(familyName)
@@ -166,7 +166,7 @@ sealed class EuPidCredentialAdapter(
         }
     }
 
-    private fun sdJwtPlaceOfBirthAttribute(path: NormalizedJsonPath): Attribute? =
+    private fun sdJwtPlaceOfBirthAttribute(path: DCQLClaimsPathPointer): Attribute? =
         when (path.memberName(1)) {
             SdJwtPlaceOfBirth.COUNTRY -> Attribute.fromValue(placeOfBirth?.country)
             SdJwtPlaceOfBirth.REGION -> Attribute.fromValue(placeOfBirth?.region)
@@ -174,7 +174,7 @@ sealed class EuPidCredentialAdapter(
             else -> null
         }
 
-    private fun sdJwtAddressAttribute(path: NormalizedJsonPath): Attribute? =
+    private fun sdJwtAddressAttribute(path: DCQLClaimsPathPointer): Attribute? =
         when (path.memberName(1)) {
             SdJwtAddress.FORMATTED -> Attribute.fromValue(residentAddress)
             SdJwtAddress.STREET -> Attribute.fromValue(residentStreet)
