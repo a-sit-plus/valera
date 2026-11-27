@@ -388,6 +388,8 @@ public class AndroidPlatformAdapter(
             catching {
                 val pickerEntries = entries.mapCredentials { it.copy(bitmap = it.bitmap?.toPickerThumbnail()) }
                 val credentialsListCbor = coseCompliantSerializer.encodeToByteArray(pickerEntries)
+                // Together with the matcher, this must stay below the Binder transaction limit of about 1 MB
+                Napier.d("DC API: Registering ${credentialsListCbor.size} bytes of credentials with Credential Manager")
                 val customRegistry = CustomRegistry(credentialsListCbor, applicationContext)
                 val registryManager = RegistryManager.create(applicationContext)
                 registryManager.clearCredentialRegistry(
@@ -400,9 +402,10 @@ public class AndroidPlatformAdapter(
                     )
                 )
                 registryManager.registerCredentials(customRegistry)
-                CustomRegistry.registerIssuance(applicationContext)
             }.onSuccess { Napier.i("DC API: Credential Manager registration succeeded") }
-                .onFailure { Napier.w("DC API: Credential Manager registration failed", it) }
+                .onFailure { Napier.e("DC API: Credential Manager registration failed", it) }
+            // Offering to issue credentials does not depend on the registered credentials
+            CustomRegistry.registerIssuance(applicationContext)
         }
         return DCAPIRegistrationResult.OK
     }
