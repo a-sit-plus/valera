@@ -132,7 +132,7 @@ class DCAPIPresentationGraphViewModel(
 
                 is IsoDeviceRequestCredentialSubmissions -> CredentialPresentation.IsoDeviceRetrievalPresentation(
                     presentationRequest = presentationRequest as CredentialPresentationRequest.IsoDeviceRetrieval,
-                    submissions = credentialPresentationSubmissions.submissions,
+                    docRequestSubmissions = credentialPresentationSubmissions.docRequestSubmissions,
                 )
             }
         } catch (it: Throwable) {

@@ -216,6 +216,7 @@ class FixedDcApiSubmissionsTest {
                 }
             ),
             credentials = credentials,
+            dcqlQuery = this,
         ),
     )
 }

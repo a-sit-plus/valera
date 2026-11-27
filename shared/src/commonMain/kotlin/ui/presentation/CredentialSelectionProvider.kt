@@ -1,5 +1,6 @@
 package ui.presentation
 
+import at.asitplus.iso.DocRequestId
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
 import at.asitplus.wallet.lib.agent.HolderIsoDeviceRetrievalQueryMatchingResult
 import kotlinx.coroutines.CoroutineScope
@@ -40,4 +41,5 @@ fun <Credential : Any> CredentialMatchingResult<Credential>.toCredentialSelectio
  * request with no documents would otherwise reach a selection step that has nothing to select.
  */
 internal fun HolderIsoDeviceRetrievalQueryMatchingResult<*>.hasUnsatisfiedDocumentRequest() =
-    documentMatches.isEmpty() || documentMatches.any { it.isEmpty() }
+    deviceRequest.docRequests.isEmpty() ||
+        deviceRequest.docRequests.indices.any { docRequestMatches[DocRequestId(it)].isNullOrEmpty() }

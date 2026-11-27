@@ -1,8 +1,9 @@
 package ui.viewmodels.authentication
 
+import at.asitplus.iso.DocRequestId
+import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
-import at.asitplus.wallet.lib.agent.DeviceRequestCredentialDisclosure
 
 sealed interface CredentialPresentationSubmissions<Credential: Any>
 
@@ -11,5 +12,5 @@ data class DCQLCredentialSubmissions<Credential: Any>(
 ) : CredentialPresentationSubmissions<Credential>
 
 data class IsoDeviceRequestCredentialSubmissions<Credential: Any>(
-    val submissions: Collection<DeviceRequestCredentialDisclosure<Credential>>,
+    val docRequestSubmissions: Map<DocRequestId, List<DocRequestSubmissionOption<Credential>>>,
 ) : CredentialPresentationSubmissions<Credential>

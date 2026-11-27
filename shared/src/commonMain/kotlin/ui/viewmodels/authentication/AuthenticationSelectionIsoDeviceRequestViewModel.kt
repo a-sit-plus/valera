@@ -4,7 +4,8 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.SnapshotStateMap
-import at.asitplus.wallet.lib.agent.DeviceRequestCredentialDisclosure
+import at.asitplus.iso.DocRequestId
+import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 
 class AuthenticationSelectionIsoDeviceRequestViewModel<Credential : Any>(
@@ -12,11 +13,17 @@ class AuthenticationSelectionIsoDeviceRequestViewModel<Credential : Any>(
     val confirmSelections: (CredentialPresentationSubmissions<Credential>) -> Unit,
     val navigateUp: () -> Unit,
 ) {
-    val requests: List<List<DeviceRequestCredentialDisclosure<Credential>>> =
-        credentialMatchingResult.matchingResult.documentMatches
+    /** One page per document request, in the order of the device request. */
+    val docRequestIds: List<DocRequestId> =
+        credentialMatchingResult.matchingResult.deviceRequest.docRequests.indices.map { DocRequestId(it) }
+
+    /** The matching credentials of each page, see [docRequestIds]. */
+    val requests: List<List<DocRequestSubmissionOption<Credential>>> = docRequestIds.map {
+        credentialMatchingResult.matchingResult.docRequestMatches[it].orEmpty()
+    }
 
     val requestIterator = mutableStateOf(0)
-    val credentialSelection: SnapshotStateMap<Int, MutableState<DeviceRequestCredentialDisclosure<Credential>>> =
+    val credentialSelection: SnapshotStateMap<Int, MutableState<DocRequestSubmissionOption<Credential>>> =
         mutableStateMapOf()
 
     init {
@@ -39,12 +46,14 @@ class AuthenticationSelectionIsoDeviceRequestViewModel<Credential : Any>(
         if (requestIterator.value < requests.lastIndex) {
             requestIterator.value += 1
         } else {
-            val submissions = requests.indices.map { requestIndex ->
-                requireNotNull(credentialSelection[requestIndex]?.value) {
-                    "No credential selected for ISO document request at index $requestIndex"
-                }
+            val docRequestSubmissions = docRequestIds.withIndex().associate { (requestIndex, docRequestId) ->
+                docRequestId to listOf(
+                    requireNotNull(credentialSelection[requestIndex]?.value) {
+                        "No credential selected for ISO document request at index $requestIndex"
+                    }
+                )
             }
-            confirmSelections(IsoDeviceRequestCredentialSubmissions(submissions))
+            confirmSelections(IsoDeviceRequestCredentialSubmissions(docRequestSubmissions))
         }
     }
 }

@@ -54,7 +54,7 @@ abstract class AuthenticationViewModel(
 
         when (val matching = matchingCredentials) {
             is at.asitplus.wallet.lib.agent.DCQLMatchingResult -> {
-                matching.matchingResult.toDefaultSubmission(matching.presentationRequest.dcqlQuery)
+                matching.matchingResult.toDefaultSubmission()
                 // TODO: create default selection?
                 // matching fails if query is not satisfiable, so we know that selection is the next step
                 viewState = AuthenticationViewState.Selection
@@ -81,7 +81,7 @@ abstract class AuthenticationViewModel(
 
                     is IsoDeviceRequestCredentialSubmissions -> IsoDeviceRetrievalPresentation(
                         presentationRequest = presentationRequest as CredentialPresentationRequest.IsoDeviceRetrieval,
-                        submissions = credentialPresentationSubmissions.submissions,
+                        docRequestSubmissions = credentialPresentationSubmissions.docRequestSubmissions,
                     )
 
                     null -> when(val it = presentationRequest) {
@@ -92,7 +92,7 @@ abstract class AuthenticationViewModel(
 
                         is CredentialPresentationRequest.IsoDeviceRetrieval -> IsoDeviceRetrievalPresentation(
                             presentationRequest = it,
-                            submissions = null,
+                            docRequestSubmissions = null,
                         )
 
                     }

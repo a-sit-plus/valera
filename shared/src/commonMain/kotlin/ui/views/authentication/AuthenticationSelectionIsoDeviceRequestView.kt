@@ -18,6 +18,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.catchingUnwrapped
+import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.heading_label_select_data
@@ -26,7 +27,6 @@ import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.app.common.relyingParty.ui.RelyingPartyValidationView
-import at.asitplus.wallet.lib.agent.DeviceRequestCredentialDisclosure
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import data.credentials.labeledDisclosedAttributes
 import kotlinx.coroutines.flow.flowOf
@@ -93,8 +93,8 @@ fun AuthenticationSelectionIsoDeviceRequestView(
 
 @Composable
 private fun IsoDeviceRequestCredentialSelectionCard(
-    disclosure: DeviceRequestCredentialDisclosure<SubjectCredentialStore.StoreEntry>,
-    selection: MutableState<DeviceRequestCredentialDisclosure<SubjectCredentialStore.StoreEntry>>,
+    disclosure: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
+    selection: MutableState<DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>>,
     trustListService: TrustListService,
     imageDecoder: ImageDecoder = koinInject(),
     checkCredentialFreshness: CredentialFreshnessSummaryModelEvaluator = koinInject(),
@@ -114,7 +114,7 @@ private fun IsoDeviceRequestCredentialSelectionCard(
     val displayCredential = resolvedCredential ?: return
     val labeledAttributes = disclosure.credential.labeledDisclosedAttributes(
         scheme = displayCredential.scheme,
-        disclosedAttributes = disclosure.disclosedAttributes.map { DCQLClaimsPathPointer(it.namespace, it.claimName) },
+        disclosedAttributes = disclosure.disclosedElements.map { DCQLClaimsPathPointer(it.namespace, it.dataElementIdentifier) },
         decodeImage = { imageDecoder(it) },
     )
 

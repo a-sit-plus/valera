@@ -13,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import at.asitplus.iso.DocRequestId
+import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.app.common.TrustListService
@@ -20,7 +22,6 @@ import at.asitplus.wallet.app.common.catchingUnlessCancelled
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
 import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
-import at.asitplus.wallet.lib.agent.DeviceRequestCredentialDisclosure
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import data.credentials.labeledDisclosedAttributes
@@ -44,7 +45,7 @@ import ui.viewmodels.authentication.IsoDeviceRequestCredentialSubmissions
 fun IsoDeviceRequestFinalizationPageContent(
     matchingResult: IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>,
     credentialFreshnessProviders: List<StateFlow<CredentialFreshnessValidationStateUiModel>>,
-    submissions: Collection<DeviceRequestCredentialDisclosure<SubjectCredentialStore.StoreEntry>>,
+    submissions: Map<DocRequestId, List<DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>>>,
     trustListService: TrustListService,
     request: RequestParametersFrom<*>,
     authenticateAtRelyingParty: Boolean,
@@ -55,8 +56,7 @@ fun IsoDeviceRequestFinalizationPageContent(
     onSubmit: (IsoDeviceRequestCredentialSubmissions<SubjectCredentialStore.StoreEntry>) -> Unit,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
 ) {
-    val orderedSubmissions = submissions.sortedBy { it.docRequestIndex }
-    val error = validateIsoSubmissions(matchingResult, orderedSubmissions)
+    val error = validateIsoSubmissions(matchingResult, submissions)
     if (error != null) {
         LaunchedEffect(error) { onError(IllegalStateException(error)) }
         return
@@ -71,35 +71,38 @@ fun IsoDeviceRequestFinalizationPageContent(
         trustListService = trustListService,
         request = request,
         relyingPartyValidation = relyingPartyValidation,
-        onSubmit = { onSubmit(IsoDeviceRequestCredentialSubmissions(orderedSubmissions)) },
+        onSubmit = { onSubmit(IsoDeviceRequestCredentialSubmissions(submissions)) },
     ) {
-        orderedSubmissions.forEach { disclosure ->
-            Spacer(Modifier.height(8.dp))
-            ZkModeBadgeAboveCard(
-                matchingResult.presentationRequest.deviceRequest.docRequests[disclosure.docRequestIndex].zkMode()
-            )
-            IsoSubmissionSummaryCard(
-                disclosure,
-                requireNotNull(freshnessByCredential[disclosure.credential]),
-                trustListService,
-            )
+        submissions.entries.sortedBy { it.key.index }.forEach { (docRequestId, options) ->
+            options.forEach { disclosure ->
+                Spacer(Modifier.height(8.dp))
+                ZkModeBadgeAboveCard(
+                    matchingResult.presentationRequest.deviceRequest.docRequests[docRequestId.index].zkMode()
+                )
+                IsoSubmissionSummaryCard(
+                    disclosure,
+                    requireNotNull(freshnessByCredential[disclosure.credential]),
+                    trustListService,
+                )
+            }
         }
     }
 }
 
 private fun validateIsoSubmissions(
     matchingResult: IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>,
-    submissions: List<DeviceRequestCredentialDisclosure<SubjectCredentialStore.StoreEntry>>,
+    submissions: Map<DocRequestId, List<DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>>>,
 ): String? {
     val requestCount = matchingResult.presentationRequest.deviceRequest.docRequests.size
-    if (submissions.size != requestCount) return "ISO Device Request requires one credential per document request"
-    return submissions.map { it.docRequestIndex }.takeUnless { it == (0 until requestCount).toList() }
-        ?.let { "ISO Device Request submissions do not preserve document request order" }
+    val requested = (0 until requestCount).map { DocRequestId(it) }.toSet()
+    return "ISO Device Request requires one credential per document request".takeUnless {
+        submissions.keys == requested && submissions.values.all { it.isNotEmpty() }
+    }
 }
 
 @Composable
 private fun IsoSubmissionSummaryCard(
-    disclosure: DeviceRequestCredentialDisclosure<SubjectCredentialStore.StoreEntry>,
+    disclosure: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessProvider: StateFlow<CredentialFreshnessValidationStateUiModel>,
     trustListService: TrustListService,
     decodeToBitmap: ImageDecoder = koinInject(),
@@ -114,7 +117,7 @@ private fun IsoSubmissionSummaryCard(
         .collectAsState(initial = TrustState.EVALUATING)
     val labeledAttributes = disclosure.credential.labeledDisclosedAttributes(
         scheme = displayCredential.scheme,
-        disclosedAttributes = disclosure.disclosedAttributes.map { DCQLClaimsPathPointer(it.namespace, it.claimName) },
+        disclosedAttributes = disclosure.disclosedElements.map { DCQLClaimsPathPointer(it.namespace, it.dataElementIdentifier) },
         decodeImage = { decodeToBitmap(it) },
     )
 
