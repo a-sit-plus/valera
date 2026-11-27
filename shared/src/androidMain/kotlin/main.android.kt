@@ -41,6 +41,7 @@ import at.asitplus.signum.indispensable.cosef.io.coseCompliantSerializer
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.app.android.dcapi.AndroidDCAPIInvocationData
 import at.asitplus.wallet.app.android.dcapi.CustomRegistry
+import at.asitplus.wallet.app.android.dcapi.toPickerThumbnail
 import at.asitplus.wallet.app.common.*
 import at.asitplus.wallet.app.common.dcapi.DCAPICredentialQuerySelection
 import at.asitplus.wallet.app.common.dcapi.DCAPIIssuingRequest
@@ -385,7 +386,8 @@ public class AndroidPlatformAdapter(
     ): DCAPIRegistrationResult {
         withContext(Dispatchers.Default) {
             catching {
-                val credentialsListCbor = coseCompliantSerializer.encodeToByteArray(entries)
+                val pickerEntries = entries.mapCredentials { it.copy(bitmap = it.bitmap?.toPickerThumbnail()) }
+                val credentialsListCbor = coseCompliantSerializer.encodeToByteArray(pickerEntries)
                 val customRegistry = CustomRegistry(credentialsListCbor, applicationContext)
                 val registryManager = RegistryManager.create(applicationContext)
                 registryManager.clearCredentialRegistry(

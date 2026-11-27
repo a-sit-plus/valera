@@ -11,6 +11,10 @@ data class CredentialRegistry private constructor(
     @SerialName("credentials")
     val credentials: List<CredentialEntry>
 ) {
+    /** This registry with each of its [credentials] replaced by [transform]. */
+    fun mapCredentials(transform: (CredentialEntry) -> CredentialEntry): CredentialRegistry =
+        CredentialRegistry(protocols, credentials.map(transform))
+
     companion object {
         fun create(credentials: List<CredentialEntry>): CredentialRegistry = CredentialRegistry(
             listOf(
