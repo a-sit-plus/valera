@@ -23,8 +23,11 @@ data class IsoMdocEntry(
                 namespace to valuePair.map { (name, value) ->
                     val displayName =
                         attributeLabel(name.toJsonPath()) ?: name
-                    val truncatedValue = value.toCustomString().safeSubstring(128)
-                    name to ExportedElements(displayName, truncatedValue, value.toCustomString())
+                    val stringValue = value.toCustomString()
+                    // DCQL can only request text, numbers and booleans as values, so a byte string, e.g. a
+                    // portrait, never needs to be compared and must not inflate the registration
+                    val comparisonValue = if (value is ByteArray) "" else stringValue
+                    name to ExportedElements(displayName, stringValue.safeSubstring(128), comparisonValue)
                 }.toMap()
             }.toMap()
         }
