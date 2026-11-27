@@ -9,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import at.asitplus.KmmResult
-import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.catching
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
@@ -45,7 +44,8 @@ internal typealias FixedDcApiSubmissions<Credential> = Map<
 @Composable
 fun PresentationBuilderGraphView(
     title: String,
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
+    type: PresentationType,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
     selectionProvider: UiState<CredentialSelectionProvider<SubjectCredentialStore.StoreEntry>>,
@@ -55,13 +55,12 @@ fun PresentationBuilderGraphView(
     onNavigateToPresentationStart: () -> Unit,
     onSubmit: (CredentialPresentationSubmissions<SubjectCredentialStore.StoreEntry>) -> Unit,
     trustListService: TrustListService,
-    request: RequestParametersFrom<*>,
     fixedCredentialSelection: Boolean = false,
     /** The DCQL credential query the system selected each credential for, see [toFixedDcApiSubmissions] */
     fixedCredentialQuerySelections: List<DCAPICredentialQuerySelection> = emptyList(),
     relyingPartyValidation: RelyingPartyValidationUi? = null,
-    /** Whether the selection shows [relyingPartyValidation], because no start page has shown it. */
-    showRelyingPartyValidationOnSelection: Boolean = false,
+    /** Whether the selection shows the relying party on its first page, as no start page has shown it. */
+    showRelyingPartyOnSelection: Boolean = false,
 ) {
     when (selectionProvider) {
         is UiStateError -> CommonPresentationPageScaffold(
@@ -119,9 +118,11 @@ fun PresentationBuilderGraphView(
                             return
                         }
                         DCQLPresentationFinalizationPageContent(
-                            authenticateAtRelyingParty = authenticateAtRelyingParty,
-                            serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+                            type = type,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
+                            serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+                            trustListService = trustListService,
+                            relyingPartyValidation = relyingPartyValidation,
                             selections = queryMatchingResult.presentationRequest.dcqlQuery.credentials
                                 .flatMap { query ->
                                     fixedSubmissionCards[query.id].orEmpty().map { it to query.zkMode() }
@@ -131,9 +132,6 @@ fun PresentationBuilderGraphView(
                             onSubmit = {
                                 onSubmit(DCQLCredentialSubmissions(fixedSubmissions))
                             },
-                            trustListService = trustListService,
-                            request = request,
-                            relyingPartyValidation = relyingPartyValidation,
                         )
                     } else {
                         val presentationRequest = remember(queryMatchingResult, relyingPartyValidation) {
@@ -141,7 +139,7 @@ fun PresentationBuilderGraphView(
                         }
                         DCQLPresentationBuilderGraphView(
                             title = title,
-                            authenticateAtRelyingParty = authenticateAtRelyingParty,
+                            type = type,
                             serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
                             onClickLogo = onClickLogo,
@@ -179,9 +177,8 @@ fun PresentationBuilderGraphView(
                                 onSubmit(DCQLCredentialSubmissions(submissions))
                             },
                             trustListService = trustListService,
-                            request = request,
                             relyingPartyValidation = relyingPartyValidation,
-                            showRelyingPartyValidation = showRelyingPartyValidationOnSelection,
+                            showRelyingPartyOnFirstPage = showRelyingPartyOnSelection,
                         )
                     }
                 }
@@ -207,10 +204,9 @@ fun PresentationBuilderGraphView(
                             credentialFreshnessProviders = selectionProvider.value.credentialFreshnessProviders,
                             submissions = fixedSubmissions,
                             trustListService = trustListService,
-                            request = request,
-                            authenticateAtRelyingParty = authenticateAtRelyingParty,
-                            serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+                            type = type,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
+                            serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                             onAbort = onNavigateToPresentationStart,
                             onSubmit = onSubmit,
                             relyingPartyValidation = relyingPartyValidation,
@@ -218,7 +214,7 @@ fun PresentationBuilderGraphView(
                     } else {
                         IsoPresentationBuilderGraphView(
                             title = title,
-                            authenticateAtRelyingParty = authenticateAtRelyingParty,
+                            type = type,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
                             serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                             matchingResult = queryMatchingResult,
@@ -228,9 +224,8 @@ fun PresentationBuilderGraphView(
                             onNavigateUp = onNavigateToPresentationStart,
                             onSubmit = onSubmit,
                             trustListService = trustListService,
-                            request = request,
                             relyingPartyValidation = relyingPartyValidation,
-                            showRelyingPartyValidation = showRelyingPartyValidationOnSelection,
+                            showRelyingPartyOnFirstPage = showRelyingPartyOnSelection,
                         )
                     }
                 }

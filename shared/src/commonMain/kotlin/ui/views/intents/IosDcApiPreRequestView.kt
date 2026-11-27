@@ -15,10 +15,10 @@ import at.asitplus.wallet.app.common.LoadingMessageKey
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import io.github.aakira.napier.Napier
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.Json
-import ui.composables.TrustState
 import ui.presentation.AuthenticationReceivedStartPageContent
+import ui.presentation.PresentationType
+import ui.viewmodels.authentication.AuthenticationReceivedStartPageViewModel
 import ui.views.LoadingView
 import ui.views.loadingMessageString
 import kotlin.io.encoding.Base64
@@ -62,27 +62,24 @@ fun IosDcApiPreRequestView(
     LaunchedEffect(trustListService) {
         trustListService.refreshStaleTrustLists(Configuration.TRUST_LIST_REFRESH_TIMEOUT)
     }
-    val preliminaryRelyingPartyTrust = remember(trustListService, currentData.readerCertificateChains) {
-        currentData.readerCertificateChains.firstNotNullOfOrNull { it.decodeCertificateChain() }
-            ?.let { trustListService.observeTrustStateForCertChain(flowOf(it)) }
-            ?: flowOf(TrustState.UNKNOWN)
+    val viewModel = remember(currentData, parsedSummary, trustListService) {
+        AuthenticationReceivedStartPageViewModel(
+            type = PresentationType.IosDcApiPreRequest(
+                origin = origin,
+                readerCertificateChain = currentData.readerCertificateChains
+                    .firstNotNullOfOrNull { it.decodeCertificateChain() },
+            ),
+            serviceProviderLogo = null,
+            serviceProviderLocalizedName = null,
+            serviceProviderLocalizedLocation = origin,
+            presentationRequest = CredentialPresentationRequest.IsoDeviceRetrieval(parsedSummary.toDeviceRequest()),
+            relyingPartyValidation = null,
+            onAbort = currentData.onCancel,
+            onContinue = currentData.onContinue,
+            trustListService = trustListService,
+        )
     }
-
-    AuthenticationReceivedStartPageContent(
-        authenticateAtRelyingParty = !origin.isNullOrBlank() && origin != "Local Presentation",
-        serviceProviderLogo = null,
-        serviceProviderLocalizedName = null,
-        serviceProviderLocalizedLocation = origin,
-        onAbort = currentData.onCancel,
-        onContinue = currentData.onContinue,
-        presentationRequest = CredentialPresentationRequest.IsoDeviceRetrieval(parsedSummary.toDeviceRequest()),
-        errorAction = onError,
-        trustListService = trustListService,
-        // Apple's parsed request does not expose zero-knowledge information,
-        // the full request is only available after continuing
-        showZkMode = false,
-        preliminaryRelyingPartyTrust = preliminaryRelyingPartyTrust,
-    )
+    AuthenticationReceivedStartPageContent(vm = viewModel, errorAction = onError)
 }
 
 /** The certificate chain of Base64 encoded DER certificates, `null` if any of them can not be decoded. */

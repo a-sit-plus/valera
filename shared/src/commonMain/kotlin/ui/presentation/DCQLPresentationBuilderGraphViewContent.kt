@@ -6,22 +6,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
-import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.valera.resources.Res
-import at.asitplus.valera.resources.label_registration_cert_request
 import at.asitplus.wallet.app.common.DcqlConsentData
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.catchingUnlessCancelled
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
-import at.asitplus.wallet.app.common.relyingParty.ui.RelyingPartyValidationView
 import at.asitplus.wallet.app.common.toCredentialQueryUiModel
-import org.jetbrains.compose.resources.stringResource
-import ui.composables.DataDisplaySection
+import ui.composables.TrustState
 
 /**
  * This composable displays an appropriate presentation selection view depending on current selections, for DCQL
@@ -34,7 +30,8 @@ import ui.composables.DataDisplaySection
 @ExperimentalMaterial3Api
 @Composable
 fun DCQLPresentationBuilderGraphViewContent(
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
+    type: PresentationType,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
     presentationRequest: PresentationBuilderRequest,
@@ -57,13 +54,11 @@ fun DCQLPresentationBuilderGraphViewContent(
     selectedOptionalCredentialSetQueryOptions: Map<UInt, UInt?>,
     confirmedOptionalCredentialSetQueryOptions: Map<UInt, UInt?>,
     trustListService: TrustListService,
-    /** The request of the relying party, `null` for proximity presentations. */
-    request: RequestParametersFrom<*>?,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
     /** Why the protocol rejects the confirmed selection, shown on the final page instead of submitting it. */
     submissionError: (Map<String, Set<UInt>>) -> Throwable? = { null },
-    /** Whether the first page shows the details of [relyingPartyValidation], as no start page has shown them. */
-    showRelyingPartyValidation: Boolean = false,
+    /** Whether the first page shows the relying party, see [RelyingPartyDetails], as no start page has shown it. */
+    showRelyingPartyOnFirstPage: Boolean = false,
 ) {
     val credentialSetQueries = presentationRequest.credentialSets
     val satisfiableCredentialQueries = presentationRequest.satisfiableQueries
@@ -112,15 +107,23 @@ fun DCQLPresentationBuilderGraphViewContent(
     // The first page, before anything is confirmed, is the first screen of the presentation if it has no start page
     val isFirstPage = confirmedSubmissionIndices.isEmpty() && confirmedRequiredCredentialSetQueryOptions.isEmpty() &&
         confirmedOptionalCredentialSetQueryOptions.isEmpty()
-    val header: @Composable ColumnScope.() -> Unit = relyingPartyValidation
-        ?.takeIf { showRelyingPartyValidation && isFirstPage }
-        ?.let { validation ->
-            {
-                DataDisplaySection(title = stringResource(Res.string.label_registration_cert_request)) {
-                    RelyingPartyValidationView(validation)
-                }
-            }
-        } ?: {}
+    val header: @Composable ColumnScope.() -> Unit = if (showRelyingPartyOnFirstPage && isFirstPage) {
+        {
+            val relyingPartyTrustState = remember(trustListService, type, relyingPartyValidation) {
+                type.observeRelyingPartyTrust(trustListService).takeIf { relyingPartyValidation?.outcome == null }
+            }?.collectAsState(initial = TrustState.EVALUATING)?.value
+            RelyingPartyDetails(
+                type = type,
+                serviceProviderLogo = null,
+                serviceProviderLocalizedName = serviceProviderLocalizedName,
+                serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+                relyingPartyTrustState = relyingPartyTrustState,
+                relyingPartyValidation = relyingPartyValidation,
+            )
+        }
+    } else {
+        {}
+    }
 
     val credentialQueryUiModels = consentData?.mapValues { entry ->
         // Only requests the registration of the relying party does not cover are marked
@@ -259,9 +262,11 @@ fun DCQLPresentationBuilderGraphViewContent(
     }
 
     DCQLPresentationFinalizationPageContent(
-        authenticateAtRelyingParty = authenticateAtRelyingParty,
+        type = type,
         serviceProviderLocalizedName = serviceProviderLocalizedName,
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+        trustListService = trustListService,
+        relyingPartyValidation = relyingPartyValidation,
         selections = presentationRequest.queries.flatMap { (key, query) ->
             val submissionCards = selectableCredentialSubmissionCards[key].orEmpty()
             confirmedSubmissionIndices[key].orEmpty().mapNotNull { submissionCards.getOrNull(it.toInt()) }
@@ -271,8 +276,5 @@ fun DCQLPresentationBuilderGraphViewContent(
         onError = errorAction,
         onAbort = onNavigateUp,
         onSubmit = onSubmit,
-        trustListService = trustListService,
-        request = request,
-        relyingPartyValidation = relyingPartyValidation,
     )
 }

@@ -4,7 +4,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import at.asitplus.iso.DocRequestSubmissionOption
-import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
@@ -24,7 +23,8 @@ import ui.viewmodels.authentication.IsoDeviceRequestCredentialSubmissions
 @Composable
 fun IsoPresentationBuilderGraphView(
     title: String,
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
+    type: PresentationType,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
     matchingResult: IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>,
@@ -35,11 +35,9 @@ fun IsoPresentationBuilderGraphView(
     onNavigateUp: () -> Unit,
     onSubmit: (CredentialPresentationSubmissions<SubjectCredentialStore.StoreEntry>) -> Unit,
     trustListService: TrustListService,
-    /** The request of the relying party, `null` for proximity presentations. */
-    request: RequestParametersFrom<*>?,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
-    /** Whether the first page shows the details of [relyingPartyValidation], as no start page has shown them. */
-    showRelyingPartyValidation: Boolean = false,
+    /** Whether the first page shows the relying party, see [RelyingPartyDetails], as no start page has shown it. */
+    showRelyingPartyOnFirstPage: Boolean = false,
 ) {
     val presentationRequest = remember(matchingResult, relyingPartyValidation) {
         matchingResult.toPresentationBuilderRequest(relyingPartyValidation)
@@ -60,7 +58,7 @@ fun IsoPresentationBuilderGraphView(
     }
     DCQLPresentationBuilderGraphView(
         title = title,
-        authenticateAtRelyingParty = authenticateAtRelyingParty,
+        type = type,
         serviceProviderLocalizedName = serviceProviderLocalizedName,
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
         presentationRequest = presentationRequest,
@@ -74,12 +72,11 @@ fun IsoPresentationBuilderGraphView(
                 .onFailure(onError)
         },
         trustListService = trustListService,
-        request = request,
         relyingPartyValidation = relyingPartyValidation,
         submissionError = { selectedIndices ->
             matchingResult.matchingResult.toSubmission(selectedIndices).exceptionOrNull()
         },
-        showRelyingPartyValidation = showRelyingPartyValidation,
+        showRelyingPartyOnFirstPage = showRelyingPartyOnFirstPage,
     )
 }
 

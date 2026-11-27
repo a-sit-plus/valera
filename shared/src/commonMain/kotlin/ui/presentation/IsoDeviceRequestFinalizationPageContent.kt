@@ -14,13 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestSubmissionOption
-import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.catchingUnlessCancelled
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
-import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
+import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import data.credentials.labeledDisclosedAttributes
@@ -46,8 +45,8 @@ fun IsoDeviceRequestFinalizationPageContent(
     credentialFreshnessProviders: List<StateFlow<CredentialFreshnessValidationStateUiModel>>,
     submissions: Map<DocRequestId, List<DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>>>,
     trustListService: TrustListService,
-    request: RequestParametersFrom<*>,
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
+    type: PresentationType,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
     onAbort: () -> Unit,
@@ -57,13 +56,12 @@ fun IsoDeviceRequestFinalizationPageContent(
     val freshnessByCredential = matchingResult.matchingResult.credentials.zip(credentialFreshnessProviders).toMap()
 
     PresentationFinalizationPageContent(
-        authenticateAtRelyingParty = authenticateAtRelyingParty,
+        type = type,
         serviceProviderLocalizedName = serviceProviderLocalizedName,
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
-        onAbort = onAbort,
         trustListService = trustListService,
-        request = request,
         relyingPartyValidation = relyingPartyValidation,
+        onAbort = onAbort,
         onSubmit = { onSubmit(IsoDeviceRequestCredentialSubmissions(submissions)) },
     ) {
         submissions.entries.sortedBy { it.key.index }.forEach { (docRequestId, options) ->

@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.heading_label_select_data
+import at.asitplus.valera.resources.heading_label_show_data
 import at.asitplus.valera.resources.info_text_holder_connecting_to_verifier
 import at.asitplus.valera.resources.presentation_connecting_to_verifier
 import at.asitplus.valera.resources.presentation_initialised
@@ -43,15 +44,17 @@ import org.koin.compose.koinInject
 import org.multipaz.compose.permissions.rememberBluetoothPermissionState
 import ui.composables.buttons.CancelButton
 import ui.models.CredentialFreshnessSummaryModelEvaluator
+import ui.presentation.AuthenticationReceivedStartPageContent
+import ui.presentation.CommonPresentationPageScaffold
 import ui.presentation.IsoPresentationBuilderGraphView
+import ui.presentation.PresentationType
 import ui.presentation.toCredentialSelectionProvider
-import ui.viewmodels.authentication.AuthenticationConsentViewModel
 import ui.viewmodels.authentication.AuthenticationNoCredentialViewModel
+import ui.viewmodels.authentication.AuthenticationReceivedStartPageViewModel
 import ui.viewmodels.authentication.AuthenticationViewState
 import ui.viewmodels.authentication.PresentationStateModel
 import ui.viewmodels.authentication.PresentationViewModel
 import ui.views.LoadingView
-import ui.views.authentication.AuthenticationConsentView
 import ui.views.authentication.AuthenticationNoCredentialView
 import kotlin.time.Duration.Companion.seconds
 
@@ -122,31 +125,16 @@ fun PresentationView(
         PresentationStateModel.State.PROCESSING -> {}
         PresentationStateModel.State.WAITING_FOR_DOCUMENT_SELECTION -> {
             when (presentationViewModel.viewState) {
-                AuthenticationViewState.Consent -> {
-                    AuthenticationConsentView(
-                        vm = AuthenticationConsentViewModel(
-                            spName = presentationViewModel.spName,
-                            spLocation = presentationViewModel.spLocation,
-                            spImage = presentationViewModel.spImage,
-                            transactionData = presentationViewModel.transactionData,
-                            navigateUp = presentationViewModel.navigateUp,
-                            onCancel = { presentationViewModel.onCancel() },
-                            buttonConsent = {
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    presentationViewModel.onConsent()
-                                }
-                            },
-                            walletMain = presentationViewModel.walletMain,
-                            presentationRequest = presentationViewModel.presentationRequest,
-                            onClickLogo = presentationViewModel.onClickLogo,
-                            onUnauthenticated = {},
-                            verifierCertificateChain = presentationViewModel.verifierCertificateChain,
-                            relyingPartyValidation = presentationViewModel.relyingPartyValidation,
-                        ),
-                        onError = onError,
-                        trustListService = trustListService
-                    )
-                }
+                AuthenticationViewState.Consent -> ProximityStartPage(
+                    presentationViewModel = presentationViewModel,
+                    onConsent = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            presentationViewModel.onConsent()
+                        }
+                    },
+                    onError = onError,
+                    trustListService = trustListService,
+                )
 
                 AuthenticationViewState.NoMatchingCredential -> {
                     AuthenticationNoCredentialView(AuthenticationNoCredentialViewModel(
@@ -278,6 +266,39 @@ fun PresentationView(
     }
 }
 
+/** Shows the request of a reader before any credential is chosen, as for remote presentations. */
+@ExperimentalMaterial3Api
+@Composable
+private fun ProximityStartPage(
+    presentationViewModel: PresentationViewModel,
+    onConsent: () -> Unit,
+    onError: (Throwable) -> Unit,
+    trustListService: TrustListService,
+) {
+    val type = PresentationType.Proximity(presentationViewModel.verifierCertificateChain)
+    val viewModel = remember(presentationViewModel, type, presentationViewModel.relyingPartyValidation) {
+        AuthenticationReceivedStartPageViewModel(
+            type = type,
+            serviceProviderLogo = presentationViewModel.spImage,
+            serviceProviderLocalizedName = presentationViewModel.spName,
+            serviceProviderLocalizedLocation = presentationViewModel.spLocation,
+            presentationRequest = presentationViewModel.presentationRequest,
+            relyingPartyValidation = presentationViewModel.relyingPartyValidation,
+            transactionData = presentationViewModel.transactionData,
+            onAbort = { presentationViewModel.onCancel() },
+            onContinue = onConsent,
+            trustListService = trustListService,
+        )
+    }
+    CommonPresentationPageScaffold(
+        title = stringResource(Res.string.heading_label_show_data),
+        onNavigateUp = { presentationViewModel.onCancel() },
+        onClickLogo = presentationViewModel.onClickLogo,
+    ) {
+        AuthenticationReceivedStartPageContent(vm = viewModel, errorAction = onError)
+    }
+}
+
 /** Lets the user choose the use cases and credentials to present to a reader, see [IsoPresentationBuilderGraphView]. */
 @ExperimentalMaterial3Api
 @Composable
@@ -295,7 +316,7 @@ private fun ProximityIsoSelection(
     }
     IsoPresentationBuilderGraphView(
         title = stringResource(Res.string.heading_label_select_data),
-        authenticateAtRelyingParty = false,
+        type = PresentationType.Proximity(presentationViewModel.verifierCertificateChain),
         serviceProviderLocalizedName = presentationViewModel.spName,
         serviceProviderLocalizedLocation = presentationViewModel.spLocation,
         matchingResult = matchingResult,
@@ -305,7 +326,6 @@ private fun ProximityIsoSelection(
         onNavigateUp = { presentationViewModel.viewState = AuthenticationViewState.Consent },
         onSubmit = { presentationViewModel.confirmSelection(it) },
         trustListService = trustListService,
-        request = null,
         relyingPartyValidation = presentationViewModel.relyingPartyValidation,
     )
 }

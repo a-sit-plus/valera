@@ -1,12 +1,9 @@
 package ui.presentation
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -20,50 +17,39 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.valera.resources.Res
-import at.asitplus.valera.resources.attribute_friendly_name_data_recipient_location
-import at.asitplus.valera.resources.attribute_friendly_name_data_recipient_name
 import at.asitplus.valera.resources.button_label_submit
 import at.asitplus.valera.resources.heading_label_authenticate_at_device_screen
 import at.asitplus.valera.resources.heading_label_show_data_third_party
 import at.asitplus.valera.resources.prompt_send_above_data
-import at.asitplus.valera.resources.section_heading_data_recipient
-import at.asitplus.valera.resources.trust_status_title
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
-import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
 import ui.composables.BigErrorText
-import ui.composables.DataDisplaySection
 import ui.composables.PresentationRequestLoadingIndicator
 import ui.composables.ScreenHeading
 import ui.composables.TrustState
 import ui.composables.ZkModeBadgeAboveCard
-import ui.composables.displayVerifierText
-import ui.composables.validation.ValidationBanner
 
 @Composable
 fun DCQLPresentationFinalizationPageContent(
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
+    type: PresentationType,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
+    serviceProviderLogo: ImageBitmap? = null,
+    trustListService: TrustListService,
+    /** The validation of the relying party, whose report, if any, covers its trust; the page does not show it. */
+    relyingPartyValidation: RelyingPartyValidationUi? = null,
     /** The selected credentials, in the order of the request, each with how the verifier asks for it. */
     selections: List<Pair<SelectableCredentialSubmissionCard, ZkMode>>,
     onError: (Throwable) -> Unit,
     onAbort: () -> Unit,
     onSubmit: () -> Unit,
-    serviceProviderLogo: ImageBitmap? = null,
-    trustListService: TrustListService,
-    /** The request of the relying party, `null` for proximity presentations. */
-    request: RequestParametersFrom<*>?,
-    relyingPartyValidation: RelyingPartyValidationUi? = null,
     /** Why the protocol rejects [selections], e.g. an ISO choice of document sets, shown instead of submitting it. */
     submissionError: Throwable? = null,
 ) {
@@ -78,16 +64,15 @@ fun DCQLPresentationFinalizationPageContent(
     val isLoading = loadingCards.values.any { it }
 
     PresentationFinalizationPageContent(
-        authenticateAtRelyingParty = authenticateAtRelyingParty,
+        type = type,
         serviceProviderLocalizedName = serviceProviderLocalizedName,
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+        serviceProviderLogo = serviceProviderLogo,
+        trustListService = trustListService,
+        relyingPartyValidation = relyingPartyValidation,
         onAbort = onAbort,
         onSubmit = onSubmit,
         isContinueEnabled = !isLoading && !hasLoadingError && submissionError == null,
-        serviceProviderLogo = serviceProviderLogo,
-        trustListService = trustListService,
-        request = request,
-        relyingPartyValidation = relyingPartyValidation,
     ) {
         submissionError?.let {
             BigErrorText(it.message ?: it.toString())
@@ -117,25 +102,24 @@ fun DCQLPresentationFinalizationPageContent(
 
 @Composable
 fun PresentationFinalizationPageContent(
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
+    type: PresentationType,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
+    serviceProviderLogo: ImageBitmap? = null,
+    trustListService: TrustListService,
+    /** The validation of the relying party, whose report, if any, covers its trust; the page does not show it. */
+    relyingPartyValidation: RelyingPartyValidationUi? = null,
     onAbort: () -> Unit,
     onSubmit: () -> Unit,
     isContinueEnabled: Boolean = true,
-    serviceProviderLogo: ImageBitmap? = null,
-    trustListService: TrustListService,
-    /** The request of the relying party, `null` for proximity presentations. */
-    request: RequestParametersFrom<*>?,
-    relyingPartyValidation: RelyingPartyValidationUi? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // A report of the relying party covers its trust, so it is evaluated separately only without one, e.g. for an
     // ISO mdoc request over the DC API without reader authentication
-    val reportMissing = relyingPartyValidation?.outcome == null
-    val relyingPartyTrustState by remember(trustListService, request, reportMissing) {
-        trustListService.observeTrustStateForRelyingParty(flowOf(request?.takeIf { reportMissing }))
-    }.collectAsState(initial = TrustState.EVALUATING)
+    val relyingPartyTrustState = remember(trustListService, type, relyingPartyValidation) {
+        type.observeRelyingPartyTrust(trustListService).takeIf { relyingPartyValidation?.outcome == null }
+    }?.collectAsState(initial = TrustState.EVALUATING)?.value
     Scaffold(
         bottomBar = {
             CommonBottomButtonsAbortContinue(
@@ -150,7 +134,7 @@ fun PresentationFinalizationPageContent(
         Column(
             modifier = Modifier.padding(it).fillMaxSize(),
         ) {
-            val title = if (authenticateAtRelyingParty) {
+            val title = if (type.authenticatesAtRelyingParty) {
                 stringResource(Res.string.heading_label_authenticate_at_device_screen)
             } else {
                 stringResource(Res.string.heading_label_show_data_third_party)
@@ -160,34 +144,13 @@ fun PresentationFinalizationPageContent(
             Column(
                 modifier = Modifier.verticalScroll(state = rememberScrollState()).padding(16.dp),
             ) {
-                if (serviceProviderLogo != null) {
-                    Box(Modifier.Companion.fillMaxWidth(), contentAlignment = Alignment.Companion.Center) {
-                        Image(
-                            bitmap = serviceProviderLogo,
-                            contentDescription = null,
-                            contentScale = ContentScale.Companion.Fit,
-                            modifier = Modifier.Companion.height(64.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(32.dp))
-                }
-
-                DataDisplaySection(
-                    title = stringResource(Res.string.section_heading_data_recipient),
-                    data = listOfNotNull(
-                        serviceProviderLocalizedName?.let {
-                            stringResource(Res.string.attribute_friendly_name_data_recipient_name) to serviceProviderLocalizedName
-                        },
-                        stringResource(Res.string.attribute_friendly_name_data_recipient_location) to serviceProviderLocalizedLocation,
-                        (stringResource(Res.string.trust_status_title) to
-                                stringResource(relyingPartyTrustState.displayVerifierText))
-                            .takeIf { reportMissing },
-                    ),
+                DataRecipientDetails(
+                    type = type,
+                    serviceProviderLogo = serviceProviderLogo,
+                    serviceProviderLocalizedName = serviceProviderLocalizedName,
+                    serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+                    relyingPartyTrustState = relyingPartyTrustState,
                 )
-                relyingPartyValidation?.outcome?.let {
-                    ValidationBanner(it, modifier = Modifier.padding(bottom = 16.dp))
-                }
-
                 content()
             }
         }

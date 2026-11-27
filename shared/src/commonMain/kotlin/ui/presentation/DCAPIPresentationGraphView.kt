@@ -37,8 +37,6 @@ fun DCAPIPresentationGraphView(
     val spName = dcApiRequest.callingPackageName
     val spLocation = dcApiRequest.callingOrigin
 
-    val authenticateAtRelyingParty = spLocation != "Local Presentation"
-
     val matchingResult by viewModel.selectionProvider.collectAsState()
     val isSubmitting by viewModel.isSubmitting.collectAsState()
     val queryMatchingResult = (matchingResult as? UiStateSuccess)?.value
@@ -57,7 +55,6 @@ fun DCAPIPresentationGraphView(
         serviceProviderLogo = null,
         serviceProviderNameLocalized = spName,
         serviceProviderLocationLocalized = spLocation,
-        authenticateAtRelyingParty = authenticateAtRelyingParty,
         onNavigateUp = onNavigateUp,
         onError = onError,
         onClickLogo = onClickLogo,
@@ -90,10 +87,11 @@ fun DCAPIPresentationGraphView(
         presentationRequest = queryMatchingResult?.presentationRequest,
         credentialQueryIdsSelectedForPresentation = selectedCredentialQueryIds,
         showStartRoute = showStartRoute,
+        // a request parameters object, as the exhaustive check of its variants above tells
+        type = PresentationType.Remote(dcApiRequest),
         fixedCredentialSelection = dcApiRequest.credentialIds?.isNotEmpty() == true,
         fixedCredentialQuerySelections = credentialQuerySelections,
         trustListService = viewModel.trustListService,
-        request = dcApiRequest,
         relyingPartyValidation = (matchingResult as? UiStateSuccess)?.value?.relyingPartyValidation,
     )
 }

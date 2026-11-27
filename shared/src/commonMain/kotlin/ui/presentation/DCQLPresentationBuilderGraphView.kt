@@ -7,7 +7,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 
@@ -15,7 +14,8 @@ import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 @Composable
 fun DCQLPresentationBuilderGraphView(
     title: String,
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
+    type: PresentationType,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
     /** The request of a DCQL query or an ISO device request, see [toPresentationBuilderRequest]. */
@@ -31,13 +31,11 @@ fun DCQLPresentationBuilderGraphView(
     /** The indices of the chosen cards by query key. */
     onSubmit: (Map<String, Set<UInt>>) -> Unit,
     trustListService: TrustListService,
-    /** The request of the relying party, `null` for proximity presentations. */
-    request: RequestParametersFrom<*>?,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
     /** Why the protocol rejects the chosen cards, shown on the final page instead of submitting them. */
     submissionError: (Map<String, Set<UInt>>) -> Throwable? = { null },
-    /** Whether the first page shows the details of [relyingPartyValidation], as no start page has shown them. */
-    showRelyingPartyValidation: Boolean = false,
+    /** Whether the first page shows the relying party, see [RelyingPartyDetails], as no start page has shown it. */
+    showRelyingPartyOnFirstPage: Boolean = false,
 ) {
     val navigationManager = rememberSaveable(saver = DCQLPresentationBuilderGraphViewNavigationManager.Saver) {
         DCQLPresentationBuilderGraphViewNavigationManager(listOf())
@@ -73,7 +71,7 @@ fun DCQLPresentationBuilderGraphView(
     ) {
         Column {
             DCQLPresentationBuilderGraphViewContent(
-                authenticateAtRelyingParty = authenticateAtRelyingParty,
+                type = type,
                 serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                 serviceProviderLocalizedName = serviceProviderLocalizedName,
                 presentationRequest = presentationRequest,
@@ -123,10 +121,9 @@ fun DCQLPresentationBuilderGraphView(
                     onSubmit(selectedSubmissionIndices)
                 },
                 trustListService = trustListService,
-                request = request,
                 relyingPartyValidation = relyingPartyValidation,
                 submissionError = submissionError,
-                showRelyingPartyValidation = showRelyingPartyValidation,
+                showRelyingPartyOnFirstPage = showRelyingPartyOnFirstPage,
             )
         }
     }
