@@ -111,6 +111,22 @@ suspend fun DocRequest.extractConsentData(): IsoDeviceRequestConsentData {
     )
 }
 
+/**
+ * The consent data of this document request in the form of a DCQL credential query's, for the selection pages that
+ * both share: its data elements, in request order, as [MdocClaimReference]s.
+ */
+suspend fun DocRequest.extractQueryConsentData(): DcqlConsentData {
+    val request = itemsRequest.value
+    return DcqlConsentData(
+        representation = ISO_MDOC,
+        scheme = resolveConsentScheme(ISO_MDOC, listOf(request.docType)),
+        claimReferences = request.namespaces.flatMap { (namespace, elements) ->
+            elements.entries.map { MdocClaimReference(namespace = namespace, claimName = it.dataElementIdentifier) }
+        },
+        zkMode = zkMode(),
+    )
+}
+
 /** Resolves every ISO document request independently and preserves request, namespace, and element order. */
 suspend fun DeviceRequest.extractConsentData(): List<IsoDeviceRequestConsentData> =
     docRequests.map { it.extractConsentData() }

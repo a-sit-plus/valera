@@ -2,6 +2,7 @@ package ui.presentation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -33,11 +35,15 @@ import ui.composables.ScreenHeading
 @Composable
 fun DCQLPresentationCredentialSetQueryOptionSelectionPageContent(
     isCredentialSetQueryRequired: Boolean,
+    /** Tells this set apart from others, e.g. by the purpose of an ISO use case. */
+    subtitle: String?,
     selectedOptionIndex: UInt?,
     credentialSetQueryOptionUiModels: NonEmptyList<CredentialSetQueryOptionUiModel>,
     onSelectCredentialSetQueryOptionAtIndex: (UInt) -> Unit,
     onAbort: () -> Unit,
     onContinue: (() -> Unit)?,
+    /** Shown below the heading, e.g. the details of the relying party on the first page of the flow. */
+    header: @Composable ColumnScope.() -> Unit = {},
 ) {
     Scaffold(
         bottomBar = {
@@ -54,6 +60,7 @@ fun DCQLPresentationCredentialSetQueryOptionSelectionPageContent(
             modifier = Modifier.padding(it).fillMaxSize().verticalScroll(state = rememberScrollState()).padding(16.dp),
         ) {
             ScreenHeading(stringResource(Res.string.section_heading_requested_data))
+            header()
 
             val (datasetLabel, datasetLabelDescription) = if (isCredentialSetQueryRequired) {
                 Res.string.text_label_mandatory_dataset to Res.string.text_label_mandatory_dataset_description
@@ -66,6 +73,7 @@ fun DCQLPresentationCredentialSetQueryOptionSelectionPageContent(
                 stringResource(datasetLabel), //  + " #$currentCredentialSetQueryIndexPlus1/$totalCredentialSetQueries",
                 fontWeight = FontWeight.Companion.Bold
             )
+            subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
             Text(stringResource(datasetLabelDescription))
 
             if (!isCredentialSetQueryRequired) {

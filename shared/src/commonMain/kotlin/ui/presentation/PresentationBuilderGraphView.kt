@@ -6,6 +6,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import at.asitplus.KmmResult
 import at.asitplus.openid.RequestParametersFrom
@@ -18,6 +19,7 @@ import at.asitplus.valera.resources.unexpected_screen_text
 import at.asitplus.wallet.app.common.LoadingMessageKey
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.dcapi.DCAPICredentialQuerySelection
+import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
@@ -30,10 +32,8 @@ import ui.models.CredentialFreshnessValidationStateUiModel
 import ui.viewmodels.authentication.AuthenticationNoCredentialViewModel
 import ui.viewmodels.authentication.CredentialPresentationSubmissions
 import ui.viewmodels.authentication.DCQLCredentialSubmissions
-import ui.viewmodels.authentication.AuthenticationSelectionIsoDeviceRequestViewModel
 import ui.views.LoadingView
 import ui.views.authentication.AuthenticationNoCredentialView
-import ui.views.authentication.AuthenticationSelectionIsoDeviceRequestView
 import kotlin.time.Duration.Companion.seconds
 
 internal typealias FixedDcApiSubmissions<Credential> = Map<
@@ -122,8 +122,10 @@ fun PresentationBuilderGraphView(
                             authenticateAtRelyingParty = authenticateAtRelyingParty,
                             serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
-                            dcqlQuery = queryMatchingResult.presentationRequest.dcqlQuery,
-                            selections = fixedSubmissionCards,
+                            selections = queryMatchingResult.presentationRequest.dcqlQuery.credentials
+                                .flatMap { query ->
+                                    fixedSubmissionCards[query.id].orEmpty().map { it to query.zkMode() }
+                                },
                             onError = onError,
                             onAbort = onNavigateToPresentationStart,
                             onSubmit = {
@@ -134,21 +136,25 @@ fun PresentationBuilderGraphView(
                             relyingPartyValidation = relyingPartyValidation,
                         )
                     } else {
+                        val presentationRequest = remember(queryMatchingResult, relyingPartyValidation) {
+                            queryMatchingResult.toPresentationBuilderRequest(relyingPartyValidation)
+                        }
                         DCQLPresentationBuilderGraphView(
                             title = title,
                             authenticateAtRelyingParty = authenticateAtRelyingParty,
                             serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
                             onClickLogo = onClickLogo,
-                            dcqlQuery = queryMatchingResult.presentationRequest.dcqlQuery,
-                            satisfiableCredentialQueries = queryMatchingResult.matchingResult.credentialQueryMatches.filter {
-                                it.value.isNotEmpty()
-                            }.keys,
+                            presentationRequest = presentationRequest,
                             onError = onError,
                             onNavigateUp = onNavigateToPresentationStart,
-                            selectableCredentialSubmissionCards = selectableCredentialSubmissionCards,
+                            selectableCredentialSubmissionCards = selectableCredentialSubmissionCards.mapKeys {
+                                it.key.string
+                            },
                             onSubmit = {
-                                val submissions = it.mapValues { (queryId, submissionIndices) ->
+                                val submissions = it.mapKeys { (key, _) ->
+                                    DCQLCredentialQueryIdentifier(key)
+                                }.mapValues { (queryId, submissionIndices) ->
                                     val matches =
                                         selectionProvider.value.queryMatchingResult.matchingResult.dcqlQueryMatchingResult.credentialMatchingResults[queryId]
                                             ?: return@DCQLPresentationBuilderGraphView onError(IllegalStateException("Failed to find submission options for unknown credential query identifier $queryId"))
@@ -175,6 +181,7 @@ fun PresentationBuilderGraphView(
                             trustListService = trustListService,
                             request = request,
                             relyingPartyValidation = relyingPartyValidation,
+                            showRelyingPartyValidation = showRelyingPartyValidationOnSelection,
                         )
                     }
                 }
@@ -209,16 +216,21 @@ fun PresentationBuilderGraphView(
                             relyingPartyValidation = relyingPartyValidation,
                         )
                     } else {
-                        AuthenticationSelectionIsoDeviceRequestView(
-                            vm = AuthenticationSelectionIsoDeviceRequestViewModel(
-                                credentialMatchingResult = queryMatchingResult,
-                                confirmSelections = onSubmit,
-                                navigateUp = onNavigateToPresentationStart,
-                            ),
+                        IsoPresentationBuilderGraphView(
+                            title = title,
+                            authenticateAtRelyingParty = authenticateAtRelyingParty,
+                            serviceProviderLocalizedName = serviceProviderLocalizedName,
+                            serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
+                            matchingResult = queryMatchingResult,
+                            credentialFreshnessProviders = selectionProvider.value.credentialFreshnessProviders,
                             onClickLogo = onClickLogo,
+                            onError = onError,
+                            onNavigateUp = onNavigateToPresentationStart,
+                            onSubmit = onSubmit,
                             trustListService = trustListService,
-                            relyingPartyValidation = relyingPartyValidation
-                                .takeIf { showRelyingPartyValidationOnSelection },
+                            request = request,
+                            relyingPartyValidation = relyingPartyValidation,
+                            showRelyingPartyValidation = showRelyingPartyValidationOnSelection,
                         )
                     }
                 }

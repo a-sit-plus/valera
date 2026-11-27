@@ -147,6 +147,10 @@
     <string name="text_label_mandatory_dataset_description">The service requires one of the following datasets</string>
     <string name="text_label_optional_dataset">Optional dataset</string>
     <string name="text_label_optional_dataset_description">Optionally the service requests one of the following datasets</string>
+    <string name="text_label_use_case_purpose_identity_verification">Identity verification</string>
+    <string name="text_label_use_case_purpose_driving_privilege_verification">Driving privilege verification</string>
+    <string name="text_label_use_case_purpose_age_verification">Age verification</string>
+    <string name="text_label_use_case_position">Use case %1$d of %2$d</string>
     <string name="text_label_intent_to_retain">will be stored</string>
     <string name="zk_mode_badge_plain">Plain</string>
     <string name="zk_mode_badge_zk_with_plain_fallback">Try ZK</string>

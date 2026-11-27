@@ -1,5 +1,6 @@
 package ui.presentation
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -7,21 +8,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
-import at.asitplus.openid.dcql.DCQLQuery
+import at.asitplus.valera.resources.Res
+import at.asitplus.valera.resources.label_registration_cert_request
 import at.asitplus.wallet.app.common.DcqlConsentData
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.catchingUnlessCancelled
-import at.asitplus.wallet.app.common.extractConsentData
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
+import at.asitplus.wallet.app.common.relyingParty.ui.RelyingPartyValidationView
 import at.asitplus.wallet.app.common.toCredentialQueryUiModel
-import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
+import org.jetbrains.compose.resources.stringResource
+import ui.composables.DataDisplaySection
 
 /**
- * This composable displays an appropriate presentation selection view depending on current selections.
+ * This composable displays an appropriate presentation selection view depending on current selections, for DCQL
+ * queries and ISO device requests alike, see [PresentationBuilderRequest].
  * The primary goal is to have a simple UI for the user in simple cases - i.e. only ask for credential if there are no
  * credential sets.
  * The secondary goal is to properly deal with the case where a credential query is present in two credential sets.
@@ -33,31 +37,36 @@ fun DCQLPresentationBuilderGraphViewContent(
     authenticateAtRelyingParty: Boolean,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
-    dcqlQuery: DCQLQuery,
+    presentationRequest: PresentationBuilderRequest,
     /**
-     * This delegates to library users how to display the credential cards.
+     * This delegates to library users how to display the credential cards, by query key.
      * A library user may also include credentials that did not match and simply not invoke the selection function.
      */
-    selectableCredentialSubmissionCards: Map<DCQLCredentialQueryIdentifier, List<SelectableCredentialSubmissionCard>>,
-    satisfiableCredentialQueries: Collection<DCQLCredentialQueryIdentifier>,
+    selectableCredentialSubmissionCards: Map<String, List<SelectableCredentialSubmissionCard>>,
     onNavigateUp: () -> Unit,
     errorAction: (Throwable) -> Unit,
     onContinueWithSelection: () -> Unit,
-    onSelectSubmissions: (DCQLCredentialQueryIdentifier, Set<UInt>) -> Unit,
+    onSelectSubmissions: (String, Set<UInt>) -> Unit,
     onSelectRequiredCredentialSetQueryOption: (UInt, UInt) -> Unit,
     onSelectOptionalCredentialSetQueryOption: (UInt, UInt?) -> Unit,
-    selectedSubmissionIndices: Map<DCQLCredentialQueryIdentifier, Set<UInt>>,
+    selectedSubmissionIndices: Map<String, Set<UInt>>,
     selectedRequiredCredentialSetQueryOptions: Map<UInt, UInt?>,
     confirmedRequiredCredentialSetQueryOptions: Map<UInt, UInt>,
-    confirmedSubmissionIndices: Map<DCQLCredentialQueryIdentifier, Set<UInt>>,
+    confirmedSubmissionIndices: Map<String, Set<UInt>>,
     onSubmit: () -> Unit,
     selectedOptionalCredentialSetQueryOptions: Map<UInt, UInt?>,
     confirmedOptionalCredentialSetQueryOptions: Map<UInt, UInt?>,
     trustListService: TrustListService,
-    request: RequestParametersFrom<*>,
+    /** The request of the relying party, `null` for proximity presentations. */
+    request: RequestParametersFrom<*>?,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
+    /** Why the protocol rejects the confirmed selection, shown on the final page instead of submitting it. */
+    submissionError: (Map<String, Set<UInt>>) -> Throwable? = { null },
+    /** Whether the first page shows the details of [relyingPartyValidation], as no start page has shown them. */
+    showRelyingPartyValidation: Boolean = false,
 ) {
-    val credentialSetQueries = dcqlQuery.requestedCredentialSetQueries
+    val credentialSetQueries = presentationRequest.credentialSets
+    val satisfiableCredentialQueries = presentationRequest.satisfiableQueries
     val progressStart = 1
     val progressCredentialSetQueries = credentialSetQueries.count {
         it.options.any {
@@ -95,44 +104,52 @@ fun DCQLPresentationBuilderGraphViewContent(
 
     // Resolved in a coroutine: scheme resolution may fetch type metadata when the in-memory
     // scheme index is still cold (fresh process); the progress indicator above bridges the gap.
-    val consentData by produceState<Map<DCQLCredentialQueryIdentifier, DcqlConsentData>?>(null, dcqlQuery) {
+    val consentData by produceState<Map<String, DcqlConsentData>?>(null, presentationRequest) {
         value = catchingUnlessCancelled {
-            dcqlQuery.credentials.associate { it.id to it.extractConsentData() }
+            presentationRequest.queries.mapValues { it.value.loadConsentData() }
         }.onFailure(errorAction).getOrNull()
     }
+    // The first page, before anything is confirmed, is the first screen of the presentation if it has no start page
+    val isFirstPage = confirmedSubmissionIndices.isEmpty() && confirmedRequiredCredentialSetQueryOptions.isEmpty() &&
+        confirmedOptionalCredentialSetQueryOptions.isEmpty()
+    val header: @Composable ColumnScope.() -> Unit = relyingPartyValidation
+        ?.takeIf { showRelyingPartyValidation && isFirstPage }
+        ?.let { validation ->
+            {
+                DataDisplaySection(title = stringResource(Res.string.label_registration_cert_request)) {
+                    RelyingPartyValidationView(validation)
+                }
+            }
+        } ?: {}
+
     val credentialQueryUiModels = consentData?.mapValues { entry ->
         // Only requests the registration of the relying party does not cover are marked
-        val matchedValidation = relyingPartyValidation?.unregisteredRequests?.firstOrNull {
-            (it.request as? WrpCredentialRequest.WrpDcqlCredentialQuery)?.let {
-                it.query.id.string == entry.key.string
-            } == true
-        }
-        val allowedAttributes = matchedValidation?.validity?.credentialAttributesValidity
-        entry.value.toCredentialQueryUiModel(allowedAttributes)
+        entry.value.toCredentialQueryUiModel(presentationRequest.queries[entry.key]?.allowedAttributes)
     } ?: return
 
     requestedCredentialQueries.firstOrNull {
         confirmedSubmissionIndices[it]?.isEmpty() ?: true
     }?.let { unconfirmedRequestedCredentialQuery ->
-        val credentialQuery = dcqlQuery.credentials.firstOrNull {
-            it.id == unconfirmedRequestedCredentialQuery
-        } ?: return LaunchedEffect(Unit) {
-            errorAction(IllegalStateException("Credential query with id `$unconfirmedRequestedCredentialQuery` not found in request $dcqlQuery"))
-        }
-        val credentialQueryUiModel = credentialQueryUiModels[credentialQuery.id] ?: return LaunchedEffect(Unit) {
-            errorAction(IllegalStateException("Credential query model for query with id `$unconfirmedRequestedCredentialQuery` not found."))
-        }
+        val credentialQuery = presentationRequest.queries[unconfirmedRequestedCredentialQuery]
+            ?: return LaunchedEffect(Unit) {
+                errorAction(IllegalStateException("Query `$unconfirmedRequestedCredentialQuery` not found"))
+            }
+        val credentialQueryUiModel = credentialQueryUiModels[unconfirmedRequestedCredentialQuery]
+            ?: return LaunchedEffect(Unit) {
+                errorAction(IllegalStateException("No labels for query `$unconfirmedRequestedCredentialQuery`"))
+            }
         val selectedIndices = selectedSubmissionIndices[unconfirmedRequestedCredentialQuery] ?: setOf()
 
         return AuthenticationCredentialQueryCredentialSelection(
             credentialQueryUiModel = credentialQueryUiModel,
-            allowMultiSelection = credentialQuery.multiple,
+            allowMultiSelection = credentialQuery.allowsMultiple,
             selectableCredentialSubmissionCards = selectableCredentialSubmissionCards[unconfirmedRequestedCredentialQuery] ?: listOf(),
             onAbort = onNavigateUp,
             onContinue = onContinueWithSelection.takeIf {
                 selectedIndices.isNotEmpty()
             },
             selectedIndices = selectedIndices,
+            header = header,
             onSelectIndices = {
                 onSelectSubmissions(
                     unconfirmedRequestedCredentialQuery,
@@ -159,6 +176,10 @@ fun DCQLPresentationBuilderGraphViewContent(
             selectedRequiredCredentialSetQueryOptions[unsatisfiedRequiredCredentialSetQuery.index.toUInt()]
 
         return DCQLPresentationRequiredCredentialSetQueryOptionSelectionPageContent(
+            subtitle = unsatisfiedRequiredCredentialSetQuery.value.subtitle(
+                index = unsatisfiedRequiredCredentialSetQuery.index,
+                count = credentialSetQueries.size,
+            ),
             credentialSetQueryOptionUiModels = missingQueriesPerOption.map {
                 CredentialSetQueryOptionUiModel(
                     isSatisfiable = it.all {
@@ -183,7 +204,8 @@ fun DCQLPresentationBuilderGraphViewContent(
                     unsatisfiedRequiredCredentialSetQuery.index.toUInt(),
                     it,
                 )
-            }
+            },
+            header = header,
         )
     }
 
@@ -204,6 +226,10 @@ fun DCQLPresentationBuilderGraphViewContent(
         val selectedOptionIndex = selectedOptionalCredentialSetQueryOptions[nonSelectedOptionalCredentialSetQuery.index.toUInt()]
 
         return DCQLPresentationOptionalCredentialSetQueryOptionSelectionPageContent(
+            subtitle = nonSelectedOptionalCredentialSetQuery.value.subtitle(
+                index = nonSelectedOptionalCredentialSetQuery.index,
+                count = credentialSetQueries.size,
+            ),
             credentialSetQueryOptionUiModels = missingQueriesPerOption.map {
                 CredentialSetQueryOptionUiModel(
                     isSatisfiable = it.all {
@@ -228,6 +254,7 @@ fun DCQLPresentationBuilderGraphViewContent(
                 )
             },
             isAnySelected = isAnySelected,
+            header = header,
         )
     }
 
@@ -235,12 +262,12 @@ fun DCQLPresentationBuilderGraphViewContent(
         authenticateAtRelyingParty = authenticateAtRelyingParty,
         serviceProviderLocalizedName = serviceProviderLocalizedName,
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
-        dcqlQuery = dcqlQuery,
-        selections = selectableCredentialSubmissionCards.mapValues { (id, submissionCards) ->
-            confirmedSubmissionIndices[id]?.map {
-                submissionCards[it.toInt()]
-            } ?: listOf()
+        selections = presentationRequest.queries.flatMap { (key, query) ->
+            val submissionCards = selectableCredentialSubmissionCards[key].orEmpty()
+            confirmedSubmissionIndices[key].orEmpty().mapNotNull { submissionCards.getOrNull(it.toInt()) }
+                .map { it to query.zkMode }
         },
+        submissionError = remember(confirmedSubmissionIndices) { submissionError(confirmedSubmissionIndices) },
         onError = errorAction,
         onAbort = onNavigateUp,
         onSubmit = onSubmit,

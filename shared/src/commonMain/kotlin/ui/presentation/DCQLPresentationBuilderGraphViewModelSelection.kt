@@ -1,7 +1,6 @@
 package ui.presentation
 
 import androidx.compose.runtime.saveable.listSaver
-import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 
 sealed interface DCQLPresentationBuilderGraphViewModelSelection {
     data class SelectRequiredCredentialSetQueryOption(
@@ -15,7 +14,8 @@ sealed interface DCQLPresentationBuilderGraphViewModelSelection {
     ) : DCQLPresentationBuilderGraphViewModelSelection
 
     data class SelectSubmissions(
-        val queryIdentifier: DCQLCredentialQueryIdentifier,
+        /** The key of the query, see [PresentationBuilderRequest.queries]. */
+        val queryIdentifier: String,
         val submissionIndices: Set<UInt>,
     ) : DCQLPresentationBuilderGraphViewModelSelection
 
@@ -39,7 +39,7 @@ sealed interface DCQLPresentationBuilderGraphViewModelSelection {
 
                     is SelectSubmissions -> listOf(
                         2L,
-                        selection.queryIdentifier.string,
+                        selection.queryIdentifier,
                         selection.submissionIndices.map { it.toLong() }
                     )
 
@@ -63,7 +63,7 @@ sealed interface DCQLPresentationBuilderGraphViewModelSelection {
                     )
 
                     2L -> SelectSubmissions(
-                        queryIdentifier = DCQLCredentialQueryIdentifier(data[1] as String),
+                        queryIdentifier = data[1] as String,
                         submissionIndices = (data[2] as List<Long>).map {
                             it.toUInt()
                         }.toSet()

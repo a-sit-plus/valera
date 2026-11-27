@@ -8,8 +8,6 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
-import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 
@@ -20,20 +18,26 @@ fun DCQLPresentationBuilderGraphView(
     authenticateAtRelyingParty: Boolean,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
-    dcqlQuery: DCQLQuery,
+    /** The request of a DCQL query or an ISO device request, see [toPresentationBuilderRequest]. */
+    presentationRequest: PresentationBuilderRequest,
     onClickLogo: () -> Unit,
     /**
-     * This delegates to library users how to display the credential cards.
+     * This delegates to library users how to display the credential cards, by query key.
      * A library user may also include credentials that did not match and simply not invoke the selection function.
      */
-    selectableCredentialSubmissionCards: Map<DCQLCredentialQueryIdentifier, List<SelectableCredentialSubmissionCard>>,
-    satisfiableCredentialQueries: Collection<DCQLCredentialQueryIdentifier>,
+    selectableCredentialSubmissionCards: Map<String, List<SelectableCredentialSubmissionCard>>,
     onError: (Throwable) -> Unit,
     onNavigateUp: () -> Unit,
-    onSubmit: (Map<DCQLCredentialQueryIdentifier, Set<UInt>>) -> Unit,
+    /** The indices of the chosen cards by query key. */
+    onSubmit: (Map<String, Set<UInt>>) -> Unit,
     trustListService: TrustListService,
-    request: RequestParametersFrom<*>,
+    /** The request of the relying party, `null` for proximity presentations. */
+    request: RequestParametersFrom<*>?,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
+    /** Why the protocol rejects the chosen cards, shown on the final page instead of submitting them. */
+    submissionError: (Map<String, Set<UInt>>) -> Throwable? = { null },
+    /** Whether the first page shows the details of [relyingPartyValidation], as no start page has shown them. */
+    showRelyingPartyValidation: Boolean = false,
 ) {
     val navigationManager = rememberSaveable(saver = DCQLPresentationBuilderGraphViewNavigationManager.Saver) {
         DCQLPresentationBuilderGraphViewNavigationManager(listOf())
@@ -72,7 +76,7 @@ fun DCQLPresentationBuilderGraphView(
                 authenticateAtRelyingParty = authenticateAtRelyingParty,
                 serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                 serviceProviderLocalizedName = serviceProviderLocalizedName,
-                dcqlQuery = dcqlQuery,
+                presentationRequest = presentationRequest,
                 selectableCredentialSubmissionCards = selectableCredentialSubmissionCards,
                 selectedOptionalCredentialSetQueryOptions = selectedOptionalCredentialSetQueryOptions,
                 selectedRequiredCredentialSetQueryOptions = selectedRequiredCredentialSetQueryOptions,
@@ -80,7 +84,6 @@ fun DCQLPresentationBuilderGraphView(
                 confirmedOptionalCredentialSetQueryOptions = confirmedOptionalCredentialSetQueryOptions,
                 confirmedRequiredCredentialSetQueryOptions = confirmedRequiredCredentialSetQueryOptions,
                 confirmedSubmissionIndices = confirmedSubmissionIndices,
-                satisfiableCredentialQueries = satisfiableCredentialQueries,
                 onSelectSubmissions = { unfulfilledRequestedCredentialQuery, selections ->
                     navigationManager.pushSelection(
                         DCQLPresentationBuilderGraphViewModelSelection.SelectSubmissions(
@@ -122,6 +125,8 @@ fun DCQLPresentationBuilderGraphView(
                 trustListService = trustListService,
                 request = request,
                 relyingPartyValidation = relyingPartyValidation,
+                submissionError = submissionError,
+                showRelyingPartyValidation = showRelyingPartyValidation,
             )
         }
     }
@@ -162,7 +167,7 @@ private fun List<DCQLPresentationBuilderGraphViewModelSelection>.toOptionalCrede
     }.toMap()
 
 private fun List<DCQLPresentationBuilderGraphViewModelSelection>.toSubmissionIndices() =
-    mutableMapOf<DCQLCredentialQueryIdentifier, Set<UInt>>().apply {
+    mutableMapOf<String, Set<UInt>>().apply {
         this@toSubmissionIndices.forEach {
             when (it) {
                 DCQLPresentationBuilderGraphViewModelSelection.ContinueWithSelection,

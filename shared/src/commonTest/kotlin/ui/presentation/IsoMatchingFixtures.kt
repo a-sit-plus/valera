@@ -6,6 +6,7 @@ import at.asitplus.iso.DeviceRequestInfo
 import at.asitplus.iso.DeviceRequestMatchingResult
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.DocRequestId
+import at.asitplus.iso.DocRequestInfo
 import at.asitplus.iso.DocRequestMatch
 import at.asitplus.iso.ElementReference
 import at.asitplus.iso.IssuerSignedItem
@@ -28,23 +29,27 @@ internal fun isoTestMatch(credentialIndex: Int, namespace: String, element: Stri
 /**
  * A device request with one document request per entry of [matches], each requesting the elements matched for it,
  * and [useCases] if any, and the result of matching [credentials]: a credential matches a document request if
- * [matches] lists it there.
+ * [matches] lists it there. The document requests at the positions of [multipleAllowed] accept several credentials
+ * (`uniqueDocSetRequired = false`).
  */
 internal fun <Credential : Any> isoMatchingResult(
     credentials: List<Credential>,
     matches: List<List<IsoTestMatch>>,
     useCases: List<UseCase>? = null,
+    multipleAllowed: Set<Int> = emptySet(),
 ): IsoDeviceRetrievalMatchingResult<Credential> {
     val deviceRequest = DeviceRequest(
         // the device request info needs version 1.1 (ISO/IEC DIS 18013-5:2026, 10.2)
         parsedVersion = if (useCases == null) Version(1, 0) else Version(1, 1),
         deviceRequestInfo = useCases?.let { ByteStringWrapper(DeviceRequestInfo(useCases = it)) },
-        docRequests = matches.map { docRequestMatches ->
+        docRequests = matches.mapIndexed { docRequestIndex, docRequestMatches ->
             val elements = docRequestMatches.map { it.element }.ifEmpty { listOf(ElementReference("ns", "unmatched")) }
             DocRequest(
                 itemsRequest = ByteStringWrapper(
                     ItemsRequest(
                         docType = "org.example.synthetic",
+                        requestInfo = DocRequestInfo(uniqueDocSetRequired = false)
+                            .takeIf { docRequestIndex in multipleAllowed },
                         namespaces = elements.groupBy { it.namespace }.mapValues { (_, references) ->
                             ItemsRequestList(
                                 references.distinct().map { SingleItemsRequest(it.dataElementIdentifier, false) }
@@ -86,7 +91,12 @@ internal fun <Credential : Any> isoMatchingResult(
 }
 
 /** A use case of the document sets [documentSets], each a list of positions of document requests. */
-internal fun useCase(mandatory: Boolean, vararg documentSets: List<Int>) = UseCase(
+internal fun useCase(
+    mandatory: Boolean,
+    vararg documentSets: List<Int>,
+    purposeHints: Map<String, Int>? = null,
+) = UseCase(
     mandatory = mandatory,
     documentSets = documentSets.map { set -> set.map { it.toUInt() } },
+    purposeHints = purposeHints,
 )

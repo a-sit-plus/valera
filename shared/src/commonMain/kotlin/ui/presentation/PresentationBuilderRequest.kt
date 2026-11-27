@@ -1,0 +1,151 @@
+package ui.presentation
+
+import at.asitplus.KmmResult
+import at.asitplus.catching
+import at.asitplus.iso.DocRequestId
+import at.asitplus.iso.DocRequestSubmissionOption
+import at.asitplus.iso.itemsRequest
+import at.asitplus.wallet.app.common.DcqlConsentData
+import at.asitplus.wallet.app.common.ZkMode
+import at.asitplus.wallet.app.common.extractConsentData
+import at.asitplus.wallet.app.common.extractQueryConsentData
+import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
+import at.asitplus.wallet.app.common.zkMode
+import at.asitplus.wallet.lib.agent.DCQLMatchingResult
+import at.asitplus.wallet.lib.agent.HolderIsoDeviceRetrievalQueryMatchingResult
+import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
+import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.RequestCredentialAttributesValidity
+import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.WrpCredentialRequest
+
+/**
+ * A presentation request as the selection flow asks for it, the same for DCQL and ISO: [credentialSets] of options of
+ * queries, of which the user chooses one option for each required set, and whether to present an optional one, and
+ * then the credentials for each query of the chosen options.
+ *
+ * For DCQL, the sets are the credential sets (OpenID4VP 1.0, 6.2) and the queries the credential queries; for ISO, the
+ * sets are the use cases (ISO/IEC DIS 18013-5:2026, 10.2.5), their options the document sets, and the queries the
+ * document requests. A request without sets has one required set of all its queries.
+ */
+data class PresentationBuilderRequest(
+    val credentialSets: List<PresentationBuilderCredentialSet>,
+    /** By query key, in the order of the request. */
+    val queries: Map<String, PresentationBuilderQuery>,
+) {
+    val satisfiableQueries: Set<String>
+        get() = queries.filterValues { it.isSatisfiable }.keys
+}
+
+data class PresentationBuilderCredentialSet(
+    val required: Boolean,
+    /** Each option is the keys of the queries to present together. */
+    val options: List<List<String>>,
+    /**
+     * The purpose hints of an ISO use case by the ID of the entity that defines them, empty if it has none, to tell
+     * use cases apart; `null` for a DCQL credential set, which has no purpose.
+     */
+    val purposeHints: Map<String, Int>? = null,
+)
+
+class PresentationBuilderQuery(
+    /** Whether the user may choose several credentials, e.g. DCQL `multiple`, ISO `uniqueDocSetRequired == false`. */
+    val allowsMultiple: Boolean,
+    /** Whether a credential matches the query. */
+    val isSatisfiable: Boolean,
+    val zkMode: ZkMode,
+    /** What the relying party is registered to request of this query, if its registration does not cover it all. */
+    val allowedAttributes: RequestCredentialAttributesValidity?,
+    /** Resolves what the query asks for, which may fetch type metadata. */
+    val loadConsentData: suspend () -> DcqlConsentData,
+)
+
+/** The selection flow of a DCQL query: query keys are the credential query identifiers. */
+fun DCQLMatchingResult<*>.toPresentationBuilderRequest(
+    relyingPartyValidation: RelyingPartyValidationUi?,
+): PresentationBuilderRequest {
+    val dcqlQuery = presentationRequest.dcqlQuery
+    return PresentationBuilderRequest(
+        credentialSets = dcqlQuery.requestedCredentialSetQueries.map { set ->
+            PresentationBuilderCredentialSet(
+                required = set.required,
+                options = set.options.map { option -> option.map { it.string } },
+            )
+        },
+        queries = dcqlQuery.credentials.associate { query ->
+            query.id.string to PresentationBuilderQuery(
+                allowsMultiple = query.multiple,
+                isSatisfiable = matchingResult.credentialQueryMatches[query.id].orEmpty().isNotEmpty(),
+                zkMode = query.zkMode(),
+                allowedAttributes = relyingPartyValidation.unregisteredAttributes {
+                    (it as? WrpCredentialRequest.WrpDcqlCredentialQuery)?.query?.id == query.id
+                },
+                loadConsentData = { query.extractConsentData() },
+            )
+        },
+    )
+}
+
+/** The key of the query of a document request in the selection flow. */
+fun DocRequestId.toQueryKey(): String = index.toString()
+
+/**
+ * The selection flow of an ISO device request: query keys are the positions of the document requests, see
+ * [toQueryKey], and the sets the use cases of VC-K, i.e. one mandatory use case of all document requests if the
+ * request has none.
+ */
+fun IsoDeviceRetrievalMatchingResult<*>.toPresentationBuilderRequest(
+    relyingPartyValidation: RelyingPartyValidationUi?,
+): PresentationBuilderRequest {
+    val deviceRequest = presentationRequest.deviceRequest
+    return PresentationBuilderRequest(
+        credentialSets = matchingResult.useCases.map { useCase ->
+            PresentationBuilderCredentialSet(
+                required = useCase.mandatory,
+                options = useCase.documentSets.map { set -> set.docRequestIds.map { it.toQueryKey() } },
+                purposeHints = useCase.purposeHints,
+            )
+        },
+        queries = deviceRequest.docRequests.withIndex().associate { (index, docRequest) ->
+            val id = DocRequestId(index)
+            id.toQueryKey() to PresentationBuilderQuery(
+                allowsMultiple = deviceRequest.itemsRequest(id).requestInfo?.uniqueDocSetRequired == false,
+                isSatisfiable = matchingResult.docRequestMatches[id].orEmpty().isNotEmpty(),
+                zkMode = docRequest.zkMode(),
+                allowedAttributes = relyingPartyValidation.unregisteredAttributes {
+                    (it as? WrpCredentialRequest.WrpDocRequest)?.query == docRequest
+                },
+                loadConsentData = { docRequest.extractQueryConsentData() },
+            )
+        },
+    )
+}
+
+private fun RelyingPartyValidationUi?.unregisteredAttributes(
+    isRequest: (WrpCredentialRequest) -> Boolean,
+): RequestCredentialAttributesValidity? =
+    this?.unregisteredRequests?.firstOrNull { isRequest(it.request) }?.validity?.credentialAttributesValidity
+
+/**
+ * The submission of the credentials the user chose for an ISO device request, by the index in
+ * [HolderIsoDeviceRetrievalQueryMatchingResult.docRequestMatches] for each document request, see [toQueryKey].
+ *
+ * The chosen document requests determine the document set of each use case: the first one all of whose document
+ * requests are chosen. VC-K checks that choice of document sets, e.g. that every mandatory use case and at least one
+ * use case is satisfied, and exactly one document set of each (ISO/IEC DIS 18013-5:2026, 10.2.5), and returns the
+ * document requests to present, each with the credentials the user chose for it.
+ */
+fun <Credential : Any> HolderIsoDeviceRetrievalQueryMatchingResult<Credential>.toSubmission(
+    selectedIndices: Map<String, Set<UInt>>,
+): KmmResult<Map<DocRequestId, List<DocRequestSubmissionOption<Credential>>>> = catching {
+    val chosen = selectedIndices.filterValues { it.isNotEmpty() }.keys
+    val selection = useCases.mapNotNull { useCase ->
+        useCase.documentSets.firstOrNull { set -> set.docRequestIds.all { it.toQueryKey() in chosen } }
+            ?.let { useCase to it }
+    }.toMap()
+    toSubmission(selection).getOrThrow().mapValues { (id, _) ->
+        val matches = docRequestMatches[id].orEmpty()
+        selectedIndices[id.toQueryKey()].orEmpty().map { index ->
+            matches.getOrNull(index.toInt())
+                ?: throw IllegalStateException("No credential at index $index matches document request $id")
+        }
+    }
+}

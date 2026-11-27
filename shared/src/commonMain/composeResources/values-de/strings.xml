@@ -406,6 +406,10 @@
     <string name="text_label_mandatory_attributes">Notwendige Attribute</string>
     <string name="text_label_mandatory_dataset">Notwendiges Datenset</string>
     <string name="text_label_optional_dataset">Optionales Datenset</string>
+    <string name="text_label_use_case_purpose_identity_verification">Identitätsprüfung</string>
+    <string name="text_label_use_case_purpose_driving_privilege_verification">Prüfung der Fahrberechtigung</string>
+    <string name="text_label_use_case_purpose_age_verification">Altersprüfung</string>
+    <string name="text_label_use_case_position">Anwendungsfall %1$d von %2$d</string>
     <string name="text_label_requests">Anfragen</string>
     <string name="info_text_no_requests">Keine Anfragen</string>
     <string name="error_mdl_driving_privilege_category_expired">Der Führerschein der Kategorie %1$s ist abgelaufen</string>

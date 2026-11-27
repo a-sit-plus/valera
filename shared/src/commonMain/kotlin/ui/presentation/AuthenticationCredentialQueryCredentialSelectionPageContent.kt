@@ -2,6 +2,7 @@ package ui.presentation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +35,8 @@ fun AuthenticationCredentialQueryCredentialSelectionPageContent(
     onAbort: () -> Unit,
     onContinue: (() -> Unit)?,
     credentialQueryUiModel: DCQLCredentialQueryUiModel,
+    /** Shown below the heading, e.g. the details of the relying party on the first page of the flow. */
+    header: @Composable ColumnScope.() -> Unit = {},
 ) {
     Scaffold(
         bottomBar = {
@@ -50,6 +53,7 @@ fun AuthenticationCredentialQueryCredentialSelectionPageContent(
             modifier = Modifier.padding(it).fillMaxSize().verticalScroll(state = rememberScrollState()).padding(16.dp),
         ) {
             ScreenHeading(stringResource(Res.string.heading_label_credential_selection))
+            header()
 
             Text(stringResource(Res.string.info_text_requested_credentials))
             CredentialSetQueryOptionSelectionCard(

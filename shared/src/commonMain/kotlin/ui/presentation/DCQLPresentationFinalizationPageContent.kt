@@ -26,8 +26,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import at.asitplus.openid.RequestParametersFrom
-import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
-import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.attribute_friendly_name_data_recipient_location
 import at.asitplus.valera.resources.attribute_friendly_name_data_recipient_name
@@ -39,10 +37,10 @@ import at.asitplus.valera.resources.section_heading_data_recipient
 import at.asitplus.valera.resources.trust_status_title
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.ZkMode
-import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
+import ui.composables.BigErrorText
 import ui.composables.DataDisplaySection
 import ui.composables.PresentationRequestLoadingIndicator
 import ui.composables.ScreenHeading
@@ -56,22 +54,20 @@ fun DCQLPresentationFinalizationPageContent(
     authenticateAtRelyingParty: Boolean,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
-    dcqlQuery: DCQLQuery,
-    selections: Map<DCQLCredentialQueryIdentifier, List<SelectableCredentialSubmissionCard>>,
+    /** The selected credentials, in the order of the request, each with how the verifier asks for it. */
+    selections: List<Pair<SelectableCredentialSubmissionCard, ZkMode>>,
     onError: (Throwable) -> Unit,
     onAbort: () -> Unit,
     onSubmit: () -> Unit,
     serviceProviderLogo: ImageBitmap? = null,
     trustListService: TrustListService,
-    request: RequestParametersFrom<*>,
+    /** The request of the relying party, `null` for proximity presentations. */
+    request: RequestParametersFrom<*>?,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
+    /** Why the protocol rejects [selections], e.g. an ISO choice of document sets, shown instead of submitting it. */
+    submissionError: Throwable? = null,
 ) {
-    val cardsWithZkMode = remember(selections, dcqlQuery) {
-        selections.entries.sortedBy { it.key.string }.flatMap { (queryId, queryCards) ->
-            val zkMode = dcqlQuery.credentials.firstOrNull { it.id == queryId }?.zkMode() ?: ZkMode.UNKNOWN
-            queryCards.map { it to zkMode }
-        }
-    }
+    val cardsWithZkMode = selections
     val cards = remember(cardsWithZkMode) { cardsWithZkMode.map { it.first } }
     val loadingCards = remember(cards) {
         mutableStateMapOf<SelectableCredentialSubmissionCard, Boolean>().apply {
@@ -87,12 +83,15 @@ fun DCQLPresentationFinalizationPageContent(
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
         onAbort = onAbort,
         onSubmit = onSubmit,
-        isContinueEnabled = !isLoading && !hasLoadingError,
+        isContinueEnabled = !isLoading && !hasLoadingError && submissionError == null,
         serviceProviderLogo = serviceProviderLogo,
         trustListService = trustListService,
         request = request,
         relyingPartyValidation = relyingPartyValidation,
     ) {
+        submissionError?.let {
+            BigErrorText(it.message ?: it.toString())
+        }
         if (isLoading) {
             PresentationRequestLoadingIndicator()
         }
@@ -126,7 +125,8 @@ fun PresentationFinalizationPageContent(
     isContinueEnabled: Boolean = true,
     serviceProviderLogo: ImageBitmap? = null,
     trustListService: TrustListService,
-    request: RequestParametersFrom<*>,
+    /** The request of the relying party, `null` for proximity presentations. */
+    request: RequestParametersFrom<*>?,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -134,7 +134,7 @@ fun PresentationFinalizationPageContent(
     // ISO mdoc request over the DC API without reader authentication
     val reportMissing = relyingPartyValidation?.outcome == null
     val relyingPartyTrustState by remember(trustListService, request, reportMissing) {
-        trustListService.observeTrustStateForRelyingParty(flowOf(request.takeIf { reportMissing }))
+        trustListService.observeTrustStateForRelyingParty(flowOf(request?.takeIf { reportMissing }))
     }.collectAsState(initial = TrustState.EVALUATING)
     Scaffold(
         bottomBar = {
