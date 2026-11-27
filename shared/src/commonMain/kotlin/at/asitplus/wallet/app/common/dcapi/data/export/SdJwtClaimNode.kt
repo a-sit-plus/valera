@@ -10,7 +10,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-/** A lossless matching tree. Only [displayValue] is shortened for the credential picker. */
+/**
+ * A lossless matching tree. Only [displayValue] is shortened for the credential picker, and [value] is left empty for
+ * strings longer than [MAX_COMPARISON_VALUE_LENGTH], which are never compared.
+ */
 @Serializable
 data class SdJwtClaimNode(
     val kind: String,
@@ -61,7 +64,7 @@ data class SdJwtClaimNode(
                         json.booleanOrNull != null -> "boolean"
                         else -> "number"
                     },
-                    value = json.content,
+                    value = json.content.toComparisonValue(),
                     displayName = displayName,
                     displayValue = displayValue,
                 )

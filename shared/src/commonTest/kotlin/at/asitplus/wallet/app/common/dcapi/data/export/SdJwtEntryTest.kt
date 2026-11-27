@@ -117,6 +117,19 @@ class SdJwtEntryTest {
     }
 
     @Test
+    fun doesNotCompareStringsLongerThanTheLimit() {
+        val limitValue = "x".repeat(MAX_COMPARISON_VALUE_LENGTH)
+        val longValue = "y".repeat(MAX_COMPARISON_VALUE_LENGTH + 1)
+        val root = export("""{"at_limit":"$limitValue","picture":"$longValue"}""").claimsTree
+
+        assertEquals(limitValue, root.members.getValue("at_limit").value)
+        val picture = root.members.getValue("picture")
+        assertEquals("string", picture.kind)
+        assertEquals("", picture.value)
+        assertEquals("y".repeat(128) + "...", picture.displayValue)
+    }
+
+    @Test
     fun cborRoundTripPreservesTreeAndRequiredVersionWithoutEncodingDefaults() {
         val entry = export("""{"object":{},"array":[],"null":null,"empty":"","nested":[[1,true,"1"]]}""")
         val cbor = Cbor { encodeDefaults = false }

@@ -20,6 +20,14 @@ class IsoMdocEntryTest {
     }
 
     @Test
+    fun doesNotCompareTextLongerThanTheLimit() {
+        val limitValue = "x".repeat(MAX_COMPARISON_VALUE_LENGTH)
+
+        assertEquals(limitValue, export(limitValue).elementComparisonValue)
+        assertEquals("", export("y".repeat(MAX_COMPARISON_VALUE_LENGTH + 1)).elementComparisonValue)
+    }
+
+    @Test
     fun doesNotCompareByteStrings() {
         val exported = export(ByteArray(4096) { it.toByte() })
 

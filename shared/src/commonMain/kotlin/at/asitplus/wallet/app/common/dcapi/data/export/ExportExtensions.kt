@@ -23,5 +23,15 @@ internal fun NormalizedJsonPath.toDcqlPathKey() =
         .joinToString(".") { it.memberName }
         .ifEmpty { toString() }
 
+/**
+ * Longest value exported for comparison with the values a DCQL query requests. Longer values, e.g. embedded images,
+ * are never requested by value and would inflate the Credential Manager registration beyond the Binder transaction
+ * limit, so they are exported without a comparison value and only match queries that do not request values.
+ */
+internal const val MAX_COMPARISON_VALUE_LENGTH = 1024
+
+/** This value for comparison with requested values, or an empty value if it is too long to be compared. */
+internal fun String.toComparisonValue() = if (length <= MAX_COMPARISON_VALUE_LENGTH) this else ""
+
 internal fun String.safeSubstring(len: Int) =
     if (this.length >= len) this.substring(0, len) + "..." else this

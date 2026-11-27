@@ -26,7 +26,7 @@ data class IsoMdocEntry(
                     val stringValue = value.toCustomString()
                     // DCQL can only request text, numbers and booleans as values, so a byte string, e.g. a
                     // portrait, never needs to be compared and must not inflate the registration
-                    val comparisonValue = if (value is ByteArray) "" else stringValue
+                    val comparisonValue = if (value is ByteArray) "" else stringValue.toComparisonValue()
                     name to ExportedElements(displayName, stringValue.safeSubstring(128), comparisonValue)
                 }.toMap()
             }.toMap()
