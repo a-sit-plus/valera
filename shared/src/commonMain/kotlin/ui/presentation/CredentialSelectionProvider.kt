@@ -1,6 +1,5 @@
 package ui.presentation
 
-import at.asitplus.iso.DocRequestId
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
 import at.asitplus.wallet.lib.agent.HolderIsoDeviceRetrievalQueryMatchingResult
 import kotlinx.coroutines.CoroutineScope
@@ -36,10 +35,10 @@ fun <Credential : Any> CredentialMatchingResult<Credential>.toCredentialSelectio
 )
 
 /**
- * True when the request cannot be answered at all: at least one requested document has no matching credential, or
- * the Device Request asked for no document in the first place. Both must route to the no-credential screen; a
- * request with no documents would otherwise reach a selection step that has nothing to select.
+ * True when the request cannot be answered at all, which routes to the no-credential screen: a mandatory use case has
+ * no document set the wallet can satisfy, or no use case has one, or no choice of document sets is valid together
+ * (ISO/IEC DIS 18013-5:2026, 10.2.5), which is when VC-K finds no default submission. A request without use cases has
+ * one mandatory use case of all its document requests, so each of them needs a matching credential, as before.
+ * A document request that only an optional use case asks for may lack one.
  */
-internal fun HolderIsoDeviceRetrievalQueryMatchingResult<*>.hasUnsatisfiedDocumentRequest() =
-    deviceRequest.docRequests.isEmpty() ||
-        deviceRequest.docRequests.indices.any { docRequestMatches[DocRequestId(it)].isNullOrEmpty() }
+internal fun HolderIsoDeviceRetrievalQueryMatchingResult<*>.cannotBeSatisfied() = toDefaultSubmission().isFailure

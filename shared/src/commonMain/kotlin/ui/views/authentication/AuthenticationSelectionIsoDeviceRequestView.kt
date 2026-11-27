@@ -114,7 +114,9 @@ private fun IsoDeviceRequestCredentialSelectionCard(
     val displayCredential = resolvedCredential ?: return
     val labeledAttributes = disclosure.credential.labeledDisclosedAttributes(
         scheme = displayCredential.scheme,
-        disclosedAttributes = disclosure.disclosedElements.map { DCQLClaimsPathPointer(it.namespace, it.dataElementIdentifier) },
+        disclosedAttributes = disclosure.disclosedElements.map {
+            DCQLClaimsPathPointer(it.namespace, it.dataElementIdentifier)
+        },
         decodeImage = { imageDecoder(it) },
     )
 

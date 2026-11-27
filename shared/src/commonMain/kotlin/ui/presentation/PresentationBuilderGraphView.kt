@@ -180,7 +180,7 @@ fun PresentationBuilderGraphView(
                 }
 
                 is IsoDeviceRetrievalMatchingResult -> if (
-                    queryMatchingResult.matchingResult.hasUnsatisfiedDocumentRequest()
+                    queryMatchingResult.matchingResult.cannotBeSatisfied()
                 ) {
                     AuthenticationNoCredentialView(
                         AuthenticationNoCredentialViewModel(
@@ -204,7 +204,6 @@ fun PresentationBuilderGraphView(
                             authenticateAtRelyingParty = authenticateAtRelyingParty,
                             serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
-                            onError = onError,
                             onAbort = onNavigateToPresentationStart,
                             onSubmit = onSubmit,
                             relyingPartyValidation = relyingPartyValidation,

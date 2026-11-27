@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -51,16 +50,10 @@ fun IsoDeviceRequestFinalizationPageContent(
     authenticateAtRelyingParty: Boolean,
     serviceProviderLocalizedName: String?,
     serviceProviderLocalizedLocation: String,
-    onError: (Throwable) -> Unit,
     onAbort: () -> Unit,
     onSubmit: (IsoDeviceRequestCredentialSubmissions<SubjectCredentialStore.StoreEntry>) -> Unit,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
 ) {
-    val error = validateIsoSubmissions(matchingResult, submissions)
-    if (error != null) {
-        LaunchedEffect(error) { onError(IllegalStateException(error)) }
-        return
-    }
     val freshnessByCredential = matchingResult.matchingResult.credentials.zip(credentialFreshnessProviders).toMap()
 
     PresentationFinalizationPageContent(
@@ -89,17 +82,6 @@ fun IsoDeviceRequestFinalizationPageContent(
     }
 }
 
-private fun validateIsoSubmissions(
-    matchingResult: IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>,
-    submissions: Map<DocRequestId, List<DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>>>,
-): String? {
-    val requestCount = matchingResult.presentationRequest.deviceRequest.docRequests.size
-    val requested = (0 until requestCount).map { DocRequestId(it) }.toSet()
-    return "ISO Device Request requires one credential per document request".takeUnless {
-        submissions.keys == requested && submissions.values.all { it.isNotEmpty() }
-    }
-}
-
 @Composable
 private fun IsoSubmissionSummaryCard(
     disclosure: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
@@ -117,7 +99,9 @@ private fun IsoSubmissionSummaryCard(
         .collectAsState(initial = TrustState.EVALUATING)
     val labeledAttributes = disclosure.credential.labeledDisclosedAttributes(
         scheme = displayCredential.scheme,
-        disclosedAttributes = disclosure.disclosedElements.map { DCQLClaimsPathPointer(it.namespace, it.dataElementIdentifier) },
+        disclosedAttributes = disclosure.disclosedElements.map {
+            DCQLClaimsPathPointer(it.namespace, it.dataElementIdentifier)
+        },
         decodeImage = { decodeToBitmap(it) },
     )
 

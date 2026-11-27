@@ -2,6 +2,7 @@ package ui.presentation
 
 import at.asitplus.KmmResult
 import at.asitplus.iso.DeviceRequest
+import at.asitplus.iso.DeviceRequestInfo
 import at.asitplus.iso.DeviceRequestMatchingResult
 import at.asitplus.iso.DocRequest
 import at.asitplus.iso.DocRequestId
@@ -11,6 +12,7 @@ import at.asitplus.iso.IssuerSignedItem
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
+import at.asitplus.iso.UseCase
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.wallet.lib.agent.HolderIsoDeviceRetrievalQueryMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
@@ -25,14 +27,18 @@ internal fun isoTestMatch(credentialIndex: Int, namespace: String, element: Stri
 
 /**
  * A device request with one document request per entry of [matches], each requesting the elements matched for it,
- * and the result of matching [credentials]: a credential matches a document request if [matches] lists it there.
+ * and [useCases] if any, and the result of matching [credentials]: a credential matches a document request if
+ * [matches] lists it there.
  */
 internal fun <Credential : Any> isoMatchingResult(
     credentials: List<Credential>,
     matches: List<List<IsoTestMatch>>,
+    useCases: List<UseCase>? = null,
 ): IsoDeviceRetrievalMatchingResult<Credential> {
     val deviceRequest = DeviceRequest(
-        parsedVersion = Version(1, 0),
+        // the device request info needs version 1.1 (ISO/IEC DIS 18013-5:2026, 10.2)
+        parsedVersion = if (useCases == null) Version(1, 0) else Version(1, 1),
+        deviceRequestInfo = useCases?.let { ByteStringWrapper(DeviceRequestInfo(useCases = it)) },
         docRequests = matches.map { docRequestMatches ->
             val elements = docRequestMatches.map { it.element }.ifEmpty { listOf(ElementReference("ns", "unmatched")) }
             DocRequest(
@@ -40,7 +46,9 @@ internal fun <Credential : Any> isoMatchingResult(
                     ItemsRequest(
                         docType = "org.example.synthetic",
                         namespaces = elements.groupBy { it.namespace }.mapValues { (_, references) ->
-                            ItemsRequestList(references.distinct().map { SingleItemsRequest(it.dataElementIdentifier, false) })
+                            ItemsRequestList(
+                                references.distinct().map { SingleItemsRequest(it.dataElementIdentifier, false) }
+                            )
                         },
                     )
                 )
@@ -76,3 +84,9 @@ internal fun <Credential : Any> isoMatchingResult(
         ),
     )
 }
+
+/** A use case of the document sets [documentSets], each a list of positions of document requests. */
+internal fun useCase(mandatory: Boolean, vararg documentSets: List<Int>) = UseCase(
+    mandatory = mandatory,
+    documentSets = documentSets.map { set -> set.map { it.toUInt() } },
+)

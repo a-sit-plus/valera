@@ -13,9 +13,14 @@ class AuthenticationSelectionIsoDeviceRequestViewModel<Credential : Any>(
     val confirmSelections: (CredentialPresentationSubmissions<Credential>) -> Unit,
     val navigateUp: () -> Unit,
 ) {
-    /** One page per document request, in the order of the device request. */
-    val docRequestIds: List<DocRequestId> =
-        credentialMatchingResult.matchingResult.deviceRequest.docRequests.indices.map { DocRequestId(it) }
+    /**
+     * One page per document request to present, in the order of the device request: those of the document sets VC-K
+     * chooses by default for the use cases of the request (ISO/IEC DIS 18013-5:2026, 10.2.5), i.e. every document
+     * request if it has no use cases. Optional use cases and other document sets can not be chosen yet.
+     */
+    val docRequestIds: List<DocRequestId> = credentialMatchingResult.matchingResult.toDefaultSubmission()
+        .getOrElse { throw IllegalStateException("ISO Device Request can not be satisfied", it) }
+        .keys.sortedBy { it.index }
 
     /** The matching credentials of each page, see [docRequestIds]. */
     val requests: List<List<DocRequestSubmissionOption<Credential>>> = docRequestIds.map {
@@ -29,11 +34,12 @@ class AuthenticationSelectionIsoDeviceRequestViewModel<Credential : Any>(
     init {
         // Callers route an unsatisfiable request to the no-credential screen; state the precondition here so a
         // future caller that forgets fails on construction instead of indexing an empty list in the view.
-        check(requests.isNotEmpty()) { "ISO Device Request does not contain any document request" }
+        check(requests.isNotEmpty()) { "ISO Device Request has no document request to present" }
         requests.forEachIndexed { requestIndex, matches ->
+            val docRequestId = docRequestIds[requestIndex]
             credentialSelection[requestIndex] = mutableStateOf(
                 matches.firstOrNull()
-                    ?: throw IllegalStateException("ISO document request at index $requestIndex has no complete match")
+                    ?: throw IllegalStateException("ISO document request $docRequestId has no complete match")
             )
         }
     }
@@ -49,7 +55,7 @@ class AuthenticationSelectionIsoDeviceRequestViewModel<Credential : Any>(
             val docRequestSubmissions = docRequestIds.withIndex().associate { (requestIndex, docRequestId) ->
                 docRequestId to listOf(
                     requireNotNull(credentialSelection[requestIndex]?.value) {
-                        "No credential selected for ISO document request at index $requestIndex"
+                        "No credential selected for ISO document request $docRequestId"
                     }
                 )
             }

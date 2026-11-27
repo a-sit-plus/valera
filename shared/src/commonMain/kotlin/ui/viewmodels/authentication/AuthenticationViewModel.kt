@@ -16,7 +16,7 @@ import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.ktor.openid.OpenId4VpKtorHolder
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.launch
-import ui.presentation.hasUnsatisfiedDocumentRequest
+import ui.presentation.cannotBeSatisfied
 
 abstract class AuthenticationViewModel(
     val spName: String?,
@@ -61,7 +61,7 @@ abstract class AuthenticationViewModel(
             }
 
             is IsoDeviceRetrievalMatchingResult -> viewState =
-                if (matching.matchingResult.hasUnsatisfiedDocumentRequest()) {
+                if (matching.matchingResult.cannotBeSatisfied()) {
                     AuthenticationViewState.NoMatchingCredential
                 } else {
                     AuthenticationViewState.Selection

@@ -9,6 +9,7 @@
  * Update to VC-K 10.0.0-SNAPSHOT
  * Presentation: List a claim once on the credential selection cards, also if several claims queries of a DCQL credential query select it, e.g. the same path twice or a path and a wildcard path, as it is presented once, instead of once per claims query
  * Presentation: Label the claims of W3C VCs (VC-JWT) that a verifier requests from the root of the VC, e.g. `["credentialSubject", "given_name"]`, as OpenID4VP requires and VC-K 10 verifiers do, and the claims of a stored VC whose type metadata names them that way, instead of showing their raw paths
+ * Presentation: Follow the use cases of ISO mdoc device requests (ISO/IEC DIS 18013-5:2026): ask only for the documents of the use cases that have to be presented, choosing an alternative document set if the first one can not be satisfied, instead of requiring every requested document and showing that no credential matches when a document of an optional use case is missing
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0
