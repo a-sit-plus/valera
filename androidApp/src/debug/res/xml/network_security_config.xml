@@ -6,5 +6,10 @@
         configuration requires the hostname-aware overload instead, which CIO cannot call. Keep the debug
         cleartext allowance as a base policy so Android provides a CIO-compatible trust manager.
     -->
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
 </network-security-config>
