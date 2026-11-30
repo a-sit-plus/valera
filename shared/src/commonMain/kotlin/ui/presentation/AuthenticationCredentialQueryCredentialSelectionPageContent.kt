@@ -34,7 +34,7 @@ fun AuthenticationCredentialQueryCredentialSelectionPageContent(
     isCredentialOptionAtIndexSelected: (UInt) -> Boolean,
     onAbort: () -> Unit,
     onContinue: (() -> Unit)?,
-    credentialQueryUiModel: DCQLCredentialQueryUiModel,
+    credentialQueryUiModel: CredentialQueryUiModel,
     /** Shown below the heading, e.g. the details of the relying party on the first page of the flow. */
     header: @Composable ColumnScope.() -> Unit = {},
 ) {

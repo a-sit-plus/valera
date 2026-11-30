@@ -2,24 +2,24 @@ package ui.presentation
 
 import androidx.compose.runtime.saveable.listSaver
 
-sealed interface DCQLPresentationBuilderGraphViewModelSelection {
+sealed interface PresentationSelectionGraphViewModelSelection {
     data class SelectRequiredCredentialSetQueryOption(
         val credentialSetQueryIndex: UInt,
         val credentialSetQueryOptionIndex: UInt,
-    ) : DCQLPresentationBuilderGraphViewModelSelection
+    ) : PresentationSelectionGraphViewModelSelection
 
     data class SelectOptionalCredentialSetQueryOption(
         val credentialSetQueryIndex: UInt,
         val credentialSetQueryOptionIndex: UInt?,
-    ) : DCQLPresentationBuilderGraphViewModelSelection
+    ) : PresentationSelectionGraphViewModelSelection
 
     data class SelectSubmissions(
         /** The key of the query, see [PresentationBuilderRequest.queries]. */
         val queryIdentifier: String,
         val submissionIndices: Set<UInt>,
-    ) : DCQLPresentationBuilderGraphViewModelSelection
+    ) : PresentationSelectionGraphViewModelSelection
 
-    data object ContinueWithSelection : DCQLPresentationBuilderGraphViewModelSelection
+    data object ContinueWithSelection : PresentationSelectionGraphViewModelSelection
 
     companion object {
         val Saver = listSaver(

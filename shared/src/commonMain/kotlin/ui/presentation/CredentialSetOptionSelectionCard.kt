@@ -14,9 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun DCQLCredentialSetQueryOptionSelectionCard(
+fun CredentialSetOptionSelectionCard(
     isSatisfiable: Boolean,
-    credentialQueryUiModels: List<DCQLCredentialQueryUiModel>,
+    credentialQueryUiModels: List<CredentialQueryUiModel>,
     isSelected: Boolean,
     onSelectCredentialSetQuery: () -> Unit,
 ) {

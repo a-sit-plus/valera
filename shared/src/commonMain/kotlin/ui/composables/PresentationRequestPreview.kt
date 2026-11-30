@@ -21,8 +21,8 @@ import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.uiLa
 import at.asitplus.wallet.app.common.toDisplayString
 import at.asitplus.wallet.lib.data.ConstantIndex
 import org.jetbrains.compose.resources.stringResource
-import ui.presentation.DCQLCredentialQueryUiModel
-import ui.presentation.DCQLCredentialQueryUiModelAttributeLabels
+import ui.presentation.CredentialQueryUiModel
+import ui.presentation.CredentialQueryUiModelAttributeLabels
 
 @Composable
 internal fun PresentationRequestLoadingIndicator() {
@@ -40,14 +40,14 @@ internal fun PresentationRequestLoadingIndicator() {
  * to retain it, and, if [showZkMode], whether it asks for a zero-knowledge proof.
  */
 @Composable
-fun IsoDeviceRequestConsentData.toCredentialQueryUiModel(showZkMode: Boolean): DCQLCredentialQueryUiModel {
+fun IsoDeviceRequestConsentData.toCredentialQueryUiModel(showZkMode: Boolean): CredentialQueryUiModel {
     val or = stringResource(Res.string.text_label_alternative_or)
     val and = stringResource(Res.string.text_label_alternative_and)
     val intentToRetain = stringResource(Res.string.text_label_intent_to_retain)
-    return DCQLCredentialQueryUiModel(
+    return CredentialQueryUiModel(
         credentialRepresentationLocalized = ConstantIndex.CredentialRepresentation.ISO_MDOC.uiLabel(),
         credentialSchemeLocalized = scheme.uiLabel(),
-        requestedAttributesLocalized = DCQLCredentialQueryUiModelAttributeLabels(
+        requestedAttributesLocalized = CredentialQueryUiModelAttributeLabels(
             attributesLocalized = attributes.map { path ->
                 val label = (listOf(listOf(path)) + alternatives[path].orEmpty()).joinToString(" $or ") { set ->
                     set.joinToString(" $and ") { attributeLabel(it) }

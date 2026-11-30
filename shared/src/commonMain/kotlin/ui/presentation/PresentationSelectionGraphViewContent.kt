@@ -29,7 +29,7 @@ import ui.composables.TrustState
  */
 @ExperimentalMaterial3Api
 @Composable
-fun DCQLPresentationBuilderGraphViewContent(
+fun PresentationSelectionGraphViewContent(
     /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
     type: PresentationType,
     serviceProviderLocalizedName: String?,
@@ -179,7 +179,7 @@ fun DCQLPresentationBuilderGraphViewContent(
         val selectedOptionIndex =
             selectedRequiredCredentialSetQueryOptions[unsatisfiedRequiredCredentialSetQuery.index.toUInt()]
 
-        return DCQLPresentationRequiredCredentialSetQueryOptionSelectionPageContent(
+        return RequiredCredentialSetOptionSelectionPageContent(
             subtitle = unsatisfiedRequiredCredentialSetQuery.value.subtitle(
                 index = unsatisfiedRequiredCredentialSetQuery.index,
                 count = credentialSetQueries.size,
@@ -229,7 +229,7 @@ fun DCQLPresentationBuilderGraphViewContent(
         val isAnySelected = nonSelectedOptionalCredentialSetQuery.index.toUInt() in selectedOptionalCredentialSetQueryOptions
         val selectedOptionIndex = selectedOptionalCredentialSetQueryOptions[nonSelectedOptionalCredentialSetQuery.index.toUInt()]
 
-        return DCQLPresentationOptionalCredentialSetQueryOptionSelectionPageContent(
+        return OptionalCredentialSetOptionSelectionPageContent(
             subtitle = nonSelectedOptionalCredentialSetQuery.value.subtitle(
                 index = nonSelectedOptionalCredentialSetQuery.index,
                 count = credentialSetQueries.size,
@@ -267,7 +267,7 @@ fun DCQLPresentationBuilderGraphViewContent(
         submissionIndices = confirmedSubmissionIndices,
         credentialSetOptions = confirmedRequiredCredentialSetQueryOptions + confirmedOptionalCredentialSetQueryOptions,
     )
-    DCQLPresentationFinalizationPageContent(
+    PresentationSelectionFinalizationPageContent(
         type = type,
         serviceProviderLocalizedName = serviceProviderLocalizedName,
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,

@@ -36,7 +36,7 @@ import ui.composables.TrustState
 import ui.composables.ZkModeBadgeAboveCard
 
 @Composable
-fun DCQLPresentationFinalizationPageContent(
+fun PresentationSelectionFinalizationPageContent(
     /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
     type: PresentationType,
     serviceProviderLocalizedName: String?,

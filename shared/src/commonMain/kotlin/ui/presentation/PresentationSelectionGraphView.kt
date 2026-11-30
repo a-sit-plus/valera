@@ -12,7 +12,7 @@ import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 
 @ExperimentalMaterial3Api
 @Composable
-fun DCQLPresentationBuilderGraphView(
+fun PresentationSelectionGraphView(
     title: String,
     /** How the wallet received the request, e.g. from a reader nearby or a relying party online. */
     type: PresentationType,
@@ -37,8 +37,8 @@ fun DCQLPresentationBuilderGraphView(
     /** Whether the first page shows the relying party, see [RelyingPartyDetails], as no start page has shown it. */
     showRelyingPartyOnFirstPage: Boolean = false,
 ) {
-    val navigationManager = rememberSaveable(saver = DCQLPresentationBuilderGraphViewNavigationManager.Saver) {
-        DCQLPresentationBuilderGraphViewNavigationManager(listOf())
+    val navigationManager = rememberSaveable(saver = PresentationSelectionGraphViewNavigationManager.Saver) {
+        PresentationSelectionGraphViewNavigationManager(listOf())
     }
 
     val selectionStack = navigationManager.selectionStack
@@ -54,7 +54,7 @@ fun DCQLPresentationBuilderGraphView(
 
     // separately tracking confirmations so we know which page to show
     val confirmedSelections = selectionStack.subList(
-        0, selectionStack.lastIndexOf(DCQLPresentationBuilderGraphViewModelSelection.ContinueWithSelection) + 1
+        0, selectionStack.lastIndexOf(PresentationSelectionGraphViewModelSelection.ContinueWithSelection) + 1
     )
     val confirmedRequiredCredentialSetQueryOptions = confirmedSelections.toRequiredCredentialSetQueryOptions()
     val confirmedOptionalCredentialSetQueryOptions = confirmedSelections.toOptionalCredentialSetQueryOptions()
@@ -70,7 +70,7 @@ fun DCQLPresentationBuilderGraphView(
         },
     ) {
         Column {
-            DCQLPresentationBuilderGraphViewContent(
+            PresentationSelectionGraphViewContent(
                 type = type,
                 serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                 serviceProviderLocalizedName = serviceProviderLocalizedName,
@@ -84,7 +84,7 @@ fun DCQLPresentationBuilderGraphView(
                 confirmedSubmissionIndices = confirmedSubmissionIndices,
                 onSelectSubmissions = { unfulfilledRequestedCredentialQuery, selections ->
                     navigationManager.pushSelection(
-                        DCQLPresentationBuilderGraphViewModelSelection.SelectSubmissions(
+                        PresentationSelectionGraphViewModelSelection.SelectSubmissions(
                             queryIdentifier = unfulfilledRequestedCredentialQuery,
                             submissionIndices = selections
                         )
@@ -92,7 +92,7 @@ fun DCQLPresentationBuilderGraphView(
                 },
                 onSelectRequiredCredentialSetQueryOption = { credentialSetQueryIndex, optionIndex ->
                     navigationManager.pushSelection(
-                        DCQLPresentationBuilderGraphViewModelSelection.SelectRequiredCredentialSetQueryOption(
+                        PresentationSelectionGraphViewModelSelection.SelectRequiredCredentialSetQueryOption(
                             credentialSetQueryIndex = credentialSetQueryIndex,
                             credentialSetQueryOptionIndex = optionIndex,
                         )
@@ -100,7 +100,7 @@ fun DCQLPresentationBuilderGraphView(
                 },
                 onSelectOptionalCredentialSetQueryOption = { credentialSetQueryIndex, optionIndex ->
                     navigationManager.pushSelection(
-                        DCQLPresentationBuilderGraphViewModelSelection.SelectOptionalCredentialSetQueryOption(
+                        PresentationSelectionGraphViewModelSelection.SelectOptionalCredentialSetQueryOption(
                             credentialSetQueryIndex = credentialSetQueryIndex,
                             credentialSetQueryOptionIndex = optionIndex,
                         )
@@ -108,7 +108,7 @@ fun DCQLPresentationBuilderGraphView(
                 },
                 onContinueWithSelection = {
                     navigationManager.pushSelection(
-                        DCQLPresentationBuilderGraphViewModelSelection.ContinueWithSelection
+                        PresentationSelectionGraphViewModelSelection.ContinueWithSelection
                     )
                 },
                 onNavigateUp = {
@@ -127,51 +127,51 @@ fun DCQLPresentationBuilderGraphView(
     }
 }
 
-private fun List<DCQLPresentationBuilderGraphViewModelSelection>.toRequiredCredentialSetQueryOptions() =
+private fun List<PresentationSelectionGraphViewModelSelection>.toRequiredCredentialSetQueryOptions() =
     mutableMapOf<UInt, UInt>().apply {
         this@toRequiredCredentialSetQueryOptions.forEach {
             when (it) {
-                DCQLPresentationBuilderGraphViewModelSelection.ContinueWithSelection,
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectOptionalCredentialSetQueryOption,
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectSubmissions -> {
+                PresentationSelectionGraphViewModelSelection.ContinueWithSelection,
+                is PresentationSelectionGraphViewModelSelection.SelectOptionalCredentialSetQueryOption,
+                is PresentationSelectionGraphViewModelSelection.SelectSubmissions -> {
                     // noop
                 }
 
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectRequiredCredentialSetQueryOption -> {
+                is PresentationSelectionGraphViewModelSelection.SelectRequiredCredentialSetQueryOption -> {
                     set(it.credentialSetQueryIndex, it.credentialSetQueryOptionIndex)
                 }
             }
         }
     }.toMap()
 
-private fun List<DCQLPresentationBuilderGraphViewModelSelection>.toOptionalCredentialSetQueryOptions() =
+private fun List<PresentationSelectionGraphViewModelSelection>.toOptionalCredentialSetQueryOptions() =
     mutableMapOf<UInt, UInt?>().apply {
         this@toOptionalCredentialSetQueryOptions.forEach {
             when (it) {
-                DCQLPresentationBuilderGraphViewModelSelection.ContinueWithSelection,
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectRequiredCredentialSetQueryOption,
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectSubmissions -> {
+                PresentationSelectionGraphViewModelSelection.ContinueWithSelection,
+                is PresentationSelectionGraphViewModelSelection.SelectRequiredCredentialSetQueryOption,
+                is PresentationSelectionGraphViewModelSelection.SelectSubmissions -> {
                     // noop
                 }
 
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectOptionalCredentialSetQueryOption -> {
+                is PresentationSelectionGraphViewModelSelection.SelectOptionalCredentialSetQueryOption -> {
                     set(it.credentialSetQueryIndex, it.credentialSetQueryOptionIndex)
                 }
             }
         }
     }.toMap()
 
-private fun List<DCQLPresentationBuilderGraphViewModelSelection>.toSubmissionIndices() =
+private fun List<PresentationSelectionGraphViewModelSelection>.toSubmissionIndices() =
     mutableMapOf<String, Set<UInt>>().apply {
         this@toSubmissionIndices.forEach {
             when (it) {
-                DCQLPresentationBuilderGraphViewModelSelection.ContinueWithSelection,
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectRequiredCredentialSetQueryOption,
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectOptionalCredentialSetQueryOption -> {
+                PresentationSelectionGraphViewModelSelection.ContinueWithSelection,
+                is PresentationSelectionGraphViewModelSelection.SelectRequiredCredentialSetQueryOption,
+                is PresentationSelectionGraphViewModelSelection.SelectOptionalCredentialSetQueryOption -> {
                     // noop
                 }
 
-                is DCQLPresentationBuilderGraphViewModelSelection.SelectSubmissions -> {
+                is PresentationSelectionGraphViewModelSelection.SelectSubmissions -> {
                     set(it.queryIdentifier, it.submissionIndices)
                 }
             }

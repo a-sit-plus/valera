@@ -56,7 +56,7 @@ fun IsoPresentationBuilderGraphView(
             }
         }
     }
-    DCQLPresentationBuilderGraphView(
+    PresentationSelectionGraphView(
         title = title,
         type = type,
         serviceProviderLocalizedName = serviceProviderLocalizedName,

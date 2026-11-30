@@ -2,14 +2,14 @@ package ui.presentation
 
 import androidx.compose.runtime.saveable.listSaver
 
-sealed interface DCQLPresentationBuilderGraphViewNavigationAction {
+sealed interface PresentationSelectionGraphViewNavigationAction {
     data class PushSelection(
-        val action: DCQLPresentationBuilderGraphViewModelSelection
-    ) : DCQLPresentationBuilderGraphViewNavigationAction
+        val action: PresentationSelectionGraphViewModelSelection
+    ) : PresentationSelectionGraphViewNavigationAction
 
-    data object PopSelection : DCQLPresentationBuilderGraphViewNavigationAction
+    data object PopSelection : PresentationSelectionGraphViewNavigationAction
 
-    data object PopSelectionsUntilConfirmationInclusive : DCQLPresentationBuilderGraphViewNavigationAction
+    data object PopSelectionsUntilConfirmationInclusive : PresentationSelectionGraphViewNavigationAction
 
     companion object {
         val Saver = listSaver(
@@ -19,7 +19,7 @@ sealed interface DCQLPresentationBuilderGraphViewNavigationAction {
                     PopSelectionsUntilConfirmationInclusive -> listOf(1)
                     is PushSelection -> listOf(
                         2,
-                        DCQLPresentationBuilderGraphViewModelSelection.Saver.run {
+                        PresentationSelectionGraphViewModelSelection.Saver.run {
                             save(action.action)!!
                         }
                     )
@@ -30,7 +30,7 @@ sealed interface DCQLPresentationBuilderGraphViewNavigationAction {
                     0 -> PopSelection
                     1 -> PopSelectionsUntilConfirmationInclusive
                     2 -> PushSelection(
-                        DCQLPresentationBuilderGraphViewModelSelection.Saver.restore(data[1]) as DCQLPresentationBuilderGraphViewModelSelection
+                        PresentationSelectionGraphViewModelSelection.Saver.restore(data[1]) as PresentationSelectionGraphViewModelSelection
                     )
 
                     else -> error("Unknown NavigationAction")

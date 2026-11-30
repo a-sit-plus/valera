@@ -182,7 +182,7 @@ fun AuthenticationReceivedStartPageContent(
  */
 private fun RequestedCredentialSets(
     credentialSets: List<PresentationBuilderCredentialSet>,
-    credentialUiModels: Map<String, DCQLCredentialQueryUiModel>,
+    credentialUiModels: Map<String, CredentialQueryUiModel>,
     selectedQueryKeys: Set<String>,
 ) {
     credentialSets.forEachIndexed { setIndex, credentialSet ->

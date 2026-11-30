@@ -123,7 +123,7 @@ fun PresentationBuilderGraphView(
                             }
                             return
                         }
-                        DCQLPresentationFinalizationPageContent(
+                        PresentationSelectionFinalizationPageContent(
                             type = type,
                             serviceProviderLocalizedName = serviceProviderLocalizedName,
                             serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
@@ -154,7 +154,7 @@ fun PresentationBuilderGraphView(
                                 )
                                 .mapKeys { it.key.string }
                         }
-                        DCQLPresentationBuilderGraphView(
+                        PresentationSelectionGraphView(
                             title = title,
                             type = type,
                             serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,

@@ -45,8 +45,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.compose.resources.stringResource
-import ui.presentation.DCQLCredentialQueryUiModel
-import ui.presentation.DCQLCredentialQueryUiModelAttributeLabels
+import ui.presentation.CredentialQueryUiModel
+import ui.presentation.CredentialQueryUiModelAttributeLabels
 
 /** How a verifier asks for an ISO mdoc: as a plain mdoc, or as a zero-knowledge proof with or without plain fallback. */
 enum class ZkMode {
@@ -305,14 +305,14 @@ private fun JsonObjectBuilder.addSdJwtDummyMetadata() {
 @Composable
 fun DcqlConsentData.toCredentialQueryUiModel(
     allowedAttributes: RequestCredentialAttributesValidity? = null
-): DCQLCredentialQueryUiModel {
+): CredentialQueryUiModel {
     val (representation, scheme, attributePaths) = this
-    return DCQLCredentialQueryUiModel(
+    return CredentialQueryUiModel(
         zkMode = zkMode,
         credentialRepresentationLocalized = representation.uiLabel(),
         credentialSchemeLocalized = scheme.uiLabel(),
         requestedAttributesLocalized = attributePaths?.let { claimReferences ->
-            DCQLCredentialQueryUiModelAttributeLabels(
+            CredentialQueryUiModelAttributeLabels(
                 otherAttributes = claimReferences.count { it == null },
                 attributesLocalized = claimReferences.filterNotNull().map { path ->
                     catchingUnwrapped {

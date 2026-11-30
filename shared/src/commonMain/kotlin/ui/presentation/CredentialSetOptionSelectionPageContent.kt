@@ -33,7 +33,7 @@ import ui.composables.ScreenHeading
 
 @ExperimentalMaterial3Api
 @Composable
-fun DCQLPresentationCredentialSetQueryOptionSelectionPageContent(
+fun CredentialSetOptionSelectionPageContent(
     isCredentialSetQueryRequired: Boolean,
     /** Tells this set apart from others, e.g. by the purpose of an ISO use case. */
     subtitle: String?,
@@ -107,7 +107,7 @@ fun DCQLPresentationCredentialSetQueryOptionSelectionPageContent(
                 } else {
                     1u
                 }
-                DCQLCredentialSetQueryOptionSelectionCard(
+                CredentialSetOptionSelectionCard(
                     isSatisfiable = credentialSetQueryOption.isSatisfiable,
                     credentialQueryUiModels = credentialSetQueryOption.credentialQueries,
                     isSelected = virtualIndexWithOptional == selectedOptionIndex,

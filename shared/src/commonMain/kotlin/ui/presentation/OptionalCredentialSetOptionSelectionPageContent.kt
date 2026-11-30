@@ -7,7 +7,7 @@ import at.asitplus.data.NonEmptyList
 
 @ExperimentalMaterial3Api
 @Composable
-fun DCQLPresentationOptionalCredentialSetQueryOptionSelectionPageContent(
+fun OptionalCredentialSetOptionSelectionPageContent(
     subtitle: String?,
     credentialSetQueryOptionUiModels: NonEmptyList<CredentialSetQueryOptionUiModel>,
     onAbort: () -> Unit,
@@ -18,7 +18,7 @@ fun DCQLPresentationOptionalCredentialSetQueryOptionSelectionPageContent(
     /** Shown below the heading, e.g. the details of the relying party on the first page of the flow. */
     header: @Composable ColumnScope.() -> Unit = {},
 ) {
-    DCQLPresentationCredentialSetQueryOptionSelectionPageContent(
+    CredentialSetOptionSelectionPageContent(
         isCredentialSetQueryRequired = false,
         subtitle = subtitle,
         selectedOptionIndex = selectedOptionIndex?.plus(1u) ?: 0u.takeIf {

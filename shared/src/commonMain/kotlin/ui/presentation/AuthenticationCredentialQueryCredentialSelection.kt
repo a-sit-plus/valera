@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 @ExperimentalMaterial3Api
 @Composable
 fun AuthenticationCredentialQueryCredentialSelection(
-    credentialQueryUiModel: DCQLCredentialQueryUiModel,
+    credentialQueryUiModel: CredentialQueryUiModel,
     allowMultiSelection: Boolean,
     selectableCredentialSubmissionCards: List<SelectableCredentialSubmissionCard>,
     onAbort: () -> Unit,
