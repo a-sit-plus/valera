@@ -3,7 +3,7 @@
 This directory contains a Credman matcher written in C/C++ based on the
 [Multipaz matcher](https://github.com/openwallet-foundation/multipaz/tree/main/multipaz-dcapi-credman/src/androidMain/matcher).
 The source was last synchronized with upstream commit
-[`f7d8e684a3d32bfd498c07742bfc0bc1b75b0bb9`](https://github.com/openwallet-foundation/multipaz/commit/f7d8e684a3d32bfd498c07742bfc0bc1b75b0bb9).
+[`f83461b82fb243237050afa49f75df7bfce0551c`](https://github.com/openwallet-foundation/multipaz/commit/f83461b82fb243237050afa49f75df7bfce0551c).
 
 To compile it you need the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases)
 toolchain installed, specifically version 20. It should be installed in `~/wasi-sdk-20.0`.
@@ -44,9 +44,11 @@ The `--check` command detects upstream conflicts without changing files. If it f
 the small change manually and refresh the patch before committing the updated matcher source
 and generated asset together.
 
-`empty-claims-mandatory-attributes.patch` adds a synthetic field to matching credentials when
-a DCQL credential query omits `claims`, so Android's system picker can display that all
-mandatory attributes are requested.
+Upstream adds a field to an entry that would otherwise show none, i.e. for a credential query
+that names no claims or only device-signed ones, as Android's system picker does not show an
+entry without a field. Its text is the credential's `noClaimsRequestedText`, or
+"No data requested" if the credential database does not set one; Valera sets its localized
+"Mandatory Attributes", as such a query discloses only the claims that are always disclosed.
 
 `show-all-protocols.patch` keeps all matching request protocols visible in the picker and adds
 the selected protocol to each entry's subtitle. Upstream stops after the first matching protocol.

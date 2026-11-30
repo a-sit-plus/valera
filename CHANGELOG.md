@@ -18,6 +18,7 @@
  * DC API: On Android, present the ISO mdoc documents for exactly the document requests the system picker selected them for, e.g. of an alternative document set or an optional use case, and highlight those on the first page, instead of presenting the first satisfiable document sets of the required use cases
  * DC API: On Android, disclose the alternative data elements of an ISO mdoc document request that the system picker showed, the first available choice of each requested data element, instead of the combination VC-K prefers, which could differ, e.g. “Full name” alone instead of “Given name” and “Full name”
  * Presentation: Show the alternative data elements of an ISO mdoc request, e.g. “Age over 18 or Birth date”, and the data elements the verifier intends to retain on the credential selection pages too, as on the first page
+ * DC API: Update the Android matcher to Multipaz `f83461b8`: offer each credential separately in the system picker for an ISO mdoc document request with `uniqueDocSetRequired` false and a DCQL credential query with `multiple`, show a request that names no claim, or only device-signed ones, with “Mandatory Attributes”, and match keyless credentials only for requests that allow them
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0

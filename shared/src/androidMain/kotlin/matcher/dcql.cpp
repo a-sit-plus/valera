@@ -1,4 +1,6 @@
 
+#include <algorithm>
+
 #include "dcql.h"
 #include "logger.h"
 #include "paths.h"
@@ -148,6 +150,22 @@ DcqlQuery DcqlQuery::parse(cJSON* dcqlQuery) {
             }
         }
 
+        bool multiple = cJSON_IsTrue(cJSON_GetObjectItem(credential, "multiple"));
+        bool keyBindingRequired = true;
+        cJSON* rchbItem = cJSON_GetObjectItem(credential, "require_cryptographic_holder_binding");
+        if (rchbItem != nullptr && cJSON_IsFalse(rchbItem)) {
+            keyBindingRequired = false;
+        }
+        if (format == "mso_mdoc_zk") {
+            keyBindingRequired = true;
+        }
+        bool hasTransactionData = false;
+        for (const auto& rc : requestedClaims) {
+            if (!rc.path.empty() && rc.path[0] == "org.iso.transactiondata") {
+                hasTransactionData = true;
+                break;
+            }
+        }
         std::vector<std::vector<uint8_t>> readerAuthAkis;
         dcqlCredentialQueries.push_back(DcqlCredentialQuery(
                 id,
@@ -157,7 +175,11 @@ DcqlQuery DcqlQuery::parse(cJSON* dcqlQuery) {
                 issuerIdentifiers,
                 readerAuthAkis,
                 requestedClaims,
-                claimSets
+                claimSets,
+                false,
+                multiple,
+                keyBindingRequired,
+                hasTransactionData
         ));
     }
 
@@ -201,6 +223,7 @@ void DcqlQuery::log() {
         LOG("  {");
         LOG("    id %s", q.id.c_str());
         LOG("    format %s", q.format.c_str());
+        LOG("    multiple %d", q.multiple);
         LOG("    mdocDocType %s", q.mdocDocType.c_str());
         LOG("    vctValues %s", joinStrings(q.vctValues).c_str());
         LOG("    claims = [");
@@ -265,6 +288,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
 
     std::map<std::string, QueryResponse> credentialQueryIdToResponse;
     for (auto& query: dcqlCredentialQueries) {
+        bool allowKeyless = !query.keyBindingRequired &&
+            query.format != "mso_mdoc_zk" &&
+            !query.hasTransactionData;
         std::vector<Credential*> credsSatifyingMeta;
         for (auto& cred: credentialDatabase->credentials) {
             if (query.format == "dc+sd-jwt" && !cred.sdJwtClaimsTree.has_value()) {
@@ -273,12 +299,27 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
             if (!cred.supportsProtocol(protocol)) {
                 continue;
             }
+            if (!cred.keyBound && !allowKeyless) {
+                continue;
+            }
             if (query.format == "mso_mdoc" || query.format == "mso_mdoc_zk") {
                 if (cred.mdocDocType != query.mdocDocType) {
                     continue;
                 }
+                if (!cred.keyBound && query.mdocDocType == "org.iso.18013.5.1.mDL") {
+                    continue;
+                }
             } else if (query.format == "dc+sd-jwt") {
-                if (std::find(query.vctValues.begin(), query.vctValues.end(), cred.vcVct) == query.vctValues.end()) {
+                bool matchesVct = std::find(query.vctValues.begin(), query.vctValues.end(), cred.vcVct) != query.vctValues.end();
+                if (!matchesVct) {
+                    for (const auto& otherVct : cred.vcOtherVcts) {
+                        if (std::find(query.vctValues.begin(), query.vctValues.end(), otherVct) != query.vctValues.end()) {
+                            matchesVct = true;
+                            break;
+                        }
+                    }
+                }
+                if (!matchesVct) {
                     continue;
                 }
             }
@@ -335,7 +376,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                     for (auto& claim : query.requestedClaims) {
                         Claim* matchingCredentialClaim = cred->findMatchingClaim(claim);
                         if (matchingCredentialClaim != nullptr) {
-                            matchingClaimValues.push_back(matchingCredentialClaim);
+                            if (std::find(matchingClaimValues.begin(), matchingClaimValues.end(), matchingCredentialClaim) == matchingClaimValues.end()) {
+                                matchingClaimValues.push_back(matchingCredentialClaim);
+                            }
                         } else if (claim.path.size() >= 1 && claim.path[0] == "org.iso.transactiondata") {
                             // Transaction data claims cannot be omitted even under lenient matching
                             failedRequiredClaim = true;
@@ -356,7 +399,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                     for (auto& claim : query.requestedClaims) {
                         Claim* matchingCredentialClaim = cred->findMatchingClaim(claim);
                         if (matchingCredentialClaim != nullptr) {
-                            matchingClaimValues.push_back(matchingCredentialClaim);
+                            if (std::find(matchingClaimValues.begin(), matchingClaimValues.end(), matchingCredentialClaim) == matchingClaimValues.end()) {
+                                matchingClaimValues.push_back(matchingCredentialClaim);
+                            }
                         } else {
                             LOG("Error resolving requested claim with path %s", claim.joinPath().c_str());
                             didNotMatch = true;
@@ -377,15 +422,24 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                 for (auto& claimSet : query.claimSets) {
                     bool didNotMatch = false;
                     auto matchingClaimValues = std::vector<Claim*>();
+                    int mdlAgeOverInClaimSet = 0;
                     for (auto& claimId : claimSet.claimIdentifiers) {
                         DcqlRequestedClaim* requestedClaim = query.findRequestedClaim(claimId);
                         if (requestedClaim == nullptr) {
                             didNotMatch = true;
                             break;
                         }
+                        if (requestedClaim->iso18013MdlAgeOverSubstitution) {
+                            if (mdlAgeOverInClaimSet >= 2) {
+                                continue;
+                            }
+                            mdlAgeOverInClaimSet++;
+                        }
                         Claim* matchingCredentialClaim = cred->findMatchingClaim(*requestedClaim);
                         if (matchingCredentialClaim != nullptr) {
-                            matchingClaimValues.push_back(matchingCredentialClaim);
+                            if (std::find(matchingClaimValues.begin(), matchingClaimValues.end(), matchingCredentialClaim) == matchingClaimValues.end()) {
+                                matchingClaimValues.push_back(matchingCredentialClaim);
+                            }
                         } else {
                             didNotMatch = true;
                             break;
@@ -417,12 +471,20 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                 LOG("No matches for credential query with id %s", pair.second.query->id.c_str());
                 return std::nullopt;
             }
-            std::vector<DcqlResponseCredentialSetOptionMemberMatch> matches;
-            for (const auto& match : pair.second.matches) {
-                matches.push_back(match);
-            }
             std::vector<DcqlResponseCredentialSetOptionMember> members;
-            members.push_back(DcqlResponseCredentialSetOptionMember(matches));
+            if (pair.second.query->multiple) {
+                for (const auto& match : pair.second.matches) {
+                    members.push_back(DcqlResponseCredentialSetOptionMember({
+                            match
+                    }));
+                }
+            } else {
+                std::vector<DcqlResponseCredentialSetOptionMemberMatch> matches;
+                for (const auto& match : pair.second.matches) {
+                    matches.push_back(match);
+                }
+                members.push_back(DcqlResponseCredentialSetOptionMember(matches));
+            }
             std::vector<DcqlResponseCredentialSetOption> options;
             options.push_back(DcqlResponseCredentialSetOption(members));
             credentialSets.push_back(DcqlResponseCredentialSet(
@@ -453,7 +515,13 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                 std::vector<DcqlResponseCredentialSetOptionMember> members;
                 for (const auto& credentialId: option.credentialIds) {
                     const auto& response = credentialQueryIdToResponse[credentialId];
-                    members.push_back(DcqlResponseCredentialSetOptionMember(response.matches));
+                    if (response.query->multiple) {
+                        for (const auto& match : response.matches) {
+                            members.push_back(DcqlResponseCredentialSetOptionMember({match}));
+                        }
+                    } else {
+                        members.push_back(DcqlResponseCredentialSetOptionMember(response.matches));
+                    }
                 }
                 options.push_back(DcqlResponseCredentialSetOption(members));
                 satisfiedCsq = true;

@@ -5,6 +5,7 @@ import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.app_display_name
+import at.asitplus.valera.resources.text_label_mandatory_attributes
 import at.asitplus.wallet.app.common.PlatformAdapter
 import at.asitplus.wallet.app.common.dcapi.data.export.CredentialEntry
 import at.asitplus.wallet.app.common.dcapi.data.export.CredentialRegistry
@@ -64,6 +65,7 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
                 subtitle = getString(Res.string.app_display_name),
                 bitmap = extractPicture(scheme),
                 sdJwtEntry = toSdJwtEntry(scheme),
+                noClaimsRequestedText = getString(Res.string.text_label_mandatory_attributes),
             )
 
             is SubjectCredentialStore.StoreEntry.Iso -> CredentialEntry(
@@ -71,6 +73,7 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
                 subtitle = getString(Res.string.app_display_name),
                 bitmap = extractPicture(scheme),
                 isoEntry = toIsoEntry(scheme),
+                noClaimsRequestedText = getString(Res.string.text_label_mandatory_attributes),
             )
 
             is SubjectCredentialStore.StoreEntry.Vc -> null

@@ -223,6 +223,11 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
         std::string docFormat = "mso_mdoc";
         std::map<std::string, std::vector<std::string>> dataElementIdentifierMapping;
         std::vector<std::vector<uint8_t>> issuerIdentifiers;
+        bool multiple = false;
+        bool hasZkRequest = false;
+        bool zkRequired = false;
+        bool nonKeyBoundSupported = false;
+        bool hasTransactionData = nameSpacesMap->get("org.iso.transactiondata") != nullptr;
 
         const auto& requestInfoItem = itemsRequestMap->get("requestInfo");
         if (requestInfoItem) {
@@ -234,6 +239,32 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
                 const auto& docFormatItem = riMap->get("docFormat");
                 if (docFormatItem && docFormatItem->asTstr()) {
                     docFormat = docFormatItem->asTstr()->value();
+                }
+
+                if (!isVersion10) {
+                    const auto& uniqueDocSetRequiredItem = riMap->get("uniqueDocSetRequired");
+                    if (uniqueDocSetRequiredItem && uniqueDocSetRequiredItem->asBool()) {
+                        multiple = !uniqueDocSetRequiredItem->asBool()->value();
+                    }
+
+                    const auto& nkbsItem = riMap->get("nonKeyBoundSupported");
+                    if (nkbsItem && nkbsItem->asBool() && nkbsItem->asBool()->value()) {
+                        nonKeyBoundSupported = true;
+                    }
+
+                    const auto& zkReqItem = riMap->get("zkRequest");
+                    if (zkReqItem && zkReqItem->asMap()) {
+                        hasZkRequest = true;
+                        const auto& zkReqFlag = zkReqItem->asMap()->get("zkRequired");
+                        if (zkReqFlag && zkReqFlag->asBool() && zkReqFlag->asBool()->value()) {
+                            zkRequired = true;
+                        }
+                    }
+
+                    const auto& txDataItem = riMap->get("transactionData");
+                    if (txDataItem && txDataItem->asMap() && txDataItem->asMap()->size() > 0) {
+                        hasTransactionData = true;
+                    }
                 }
 
                 const auto& issuerIdentifiersItem = riMap->get("issuerIdentifiers");
@@ -292,11 +323,14 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
                 path = {ns, elem};
             }
 
-            dcqlClaims.push_back(DcqlRequestedClaim{id, {}, path, intent});
+            bool useMdlAgeOverSubstitution =
+                    docFormat != "dc+sd-jwt" && isMdlAgeOverDataElement(docType, ns, elem);
+            dcqlClaims.push_back(DcqlRequestedClaim(id, {}, path, intent, useMdlAgeOverSubstitution));
             claimIdRegistry[key] = id;
             return id;
         };
 
+        int mdlAgeOverRequirementsAdded = 0;
         for (auto nsIt = nameSpacesMap->begin(); nsIt != nameSpacesMap->end(); ++nsIt) {
             std::string nsName = nsIt->first->asTstr()->value();
             auto elemsMap = nsIt->second->asMap();
@@ -304,6 +338,12 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
 
             for (auto elemIt = elemsMap->begin(); elemIt != elemsMap->end(); ++elemIt) {
                 std::string elemName = elemIt->first->asTstr()->value();
+                if (docFormat != "dc+sd-jwt" && isMdlAgeOverDataElement(docType, nsName, elemName)) {
+                    if (mdlAgeOverRequirementsAdded >= 2) {
+                        continue;
+                    }
+                    mdlAgeOverRequirementsAdded++;
+                }
                 bool intentToRetain = false;
                 if (elemIt->second->asBool()) {
                     intentToRetain = elemIt->second->asBool()->value();
@@ -434,8 +474,13 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
             format = "dc+sd-jwt";
             vctValues.push_back(docType);
         } else {
+            if (zkRequired) {
+                format = "mso_mdoc_zk";
+            }
             mdocDocType = docType;
         }
+
+        bool keyBindingRequired = isVersion10 || !nonKeyBoundSupported || zkRequired;
 
         credentialQueries.push_back(DcqlCredentialQuery(
                 credId,
@@ -446,7 +491,10 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
                 readerAuthAkis,
                 dcqlClaims,
                 claimSets,
-                isVersion10
+                isVersion10,
+                multiple,
+                keyBindingRequired,
+                hasTransactionData
         ));
     }
 
@@ -552,7 +600,16 @@ std::unique_ptr<OpenID4VPRequest> OpenID4VPRequest::parseOpenID4VP(cJSON* dataJs
     std::vector<std::vector<uint8_t>> readerAuthAkis;
 
     cJSON* request = cJSON_GetObjectItem(dataJson, "request");
+    // OpenID4VP 1.0 Appendix A.3.2.2 does not say where in `data` the JWS JSON Serialization of a multisigned
+    // request goes: read it both as `data` itself and as the value of `request`.
+    if (request != nullptr && cJSON_IsObject(request)) {
+        dataJson = request;
+        request = nullptr;
+    }
     if (request != nullptr) {
+        if (!cJSON_IsString(request)) {
+            return nullptr;
+        }
         std::string jwtStr = std::string(cJSON_GetStringValue(request));
         size_t firstDot = jwtStr.find(".");
         if (firstDot == std::string::npos) {
@@ -628,6 +685,33 @@ std::unique_ptr<OpenID4VPRequest> OpenID4VPRequest::parseOpenID4VP(cJSON* dataJs
     if (!readerAuthAkis.empty()) {
         for (auto& cq : dcqlQuery.dcqlCredentialQueries) {
             cq.readerAuthAkis = readerAuthAkis;
+        }
+    }
+    cJSON* txDataArr = cJSON_GetObjectItem(dataJson, "transaction_data");
+    if (txDataArr && cJSON_IsArray(txDataArr)) {
+        cJSON* txEntry;
+        cJSON_ArrayForEach(txEntry, txDataArr) {
+            if (cJSON_IsString(txEntry)) {
+                std::string txJsonStr = base64UrlDecode(cJSON_GetStringValue(txEntry));
+                cJSON* txJson = cJSON_Parse(txJsonStr.c_str());
+                if (txJson) {
+                    cJSON* credIds = cJSON_GetObjectItem(txJson, "credential_ids");
+                    if (credIds && cJSON_IsArray(credIds)) {
+                        cJSON* cid;
+                        cJSON_ArrayForEach(cid, credIds) {
+                            if (cJSON_IsString(cid)) {
+                                std::string cidStr = cJSON_GetStringValue(cid);
+                                for (auto& cq : dcqlQuery.dcqlCredentialQueries) {
+                                    if (cq.id == cidStr) {
+                                        cq.hasTransactionData = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    cJSON_Delete(txJson);
+                }
+            }
         }
     }
     // dcqlQuery.log();
