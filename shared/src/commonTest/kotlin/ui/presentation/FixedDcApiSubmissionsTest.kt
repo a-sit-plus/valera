@@ -1,6 +1,7 @@
 package ui.presentation
 
 import at.asitplus.KmmResult
+import at.asitplus.iso.DocRequestId
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLQuery
@@ -16,7 +17,8 @@ import kotlin.test.assertTrue
 
 /**
  * The credentials selected by the system through the DC API may match several credential queries, e.g. the
- * alternative options of one credential set, but must be presented once only, for the query the system selected.
+ * alternative options of one credential set, but must be presented once only, for the query the system selected; for
+ * ISO device requests, for the document request the system selected.
  */
 class FixedDcApiSubmissionsTest {
 
@@ -195,6 +197,108 @@ class FixedDcApiSubmissionsTest {
         ).toFixedDcApiSubmissions(emptyList()) { it }
 
         assertTrue(result.isFailure)
+    }
+
+    // The Android matcher names the document request at position i of an ISO device request `cred<i>`
+
+    @Test
+    fun submitsTheIsoDocumentSetTheSystemSelected() {
+        // The picker offered the alternative document set of the use case, e.g. a PID instead of an mDL
+        val matching = isoMatchingResult(
+            credentials = listOf("mdl", "pid"),
+            matches = listOf(listOf(isoTestMatch(0, "ns", "age_over_18")), listOf(isoTestMatch(1, "ns", "age_over_18"))),
+            useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
+        )
+
+        val submissions = matching.toFixedDcApiSubmissions(listOf(DCAPICredentialQuerySelection("pid", "cred1"))) {
+            it
+        }.getOrThrow()
+
+        assertEquals(setOf(DocRequestId(1)), submissions.keys)
+        assertEquals(listOf("pid"), submissions.getValue(DocRequestId(1)).map { it.credential })
+    }
+
+    @Test
+    fun submitsAnOptionalIsoUseCaseOnlyIfTheSystemSelectedIt() {
+        val matching = isoMatchingResult(
+            credentials = listOf("pid", "photo id"),
+            matches = listOf(listOf(isoTestMatch(0, "ns", "given_name")), listOf(isoTestMatch(1, "ns", "portrait"))),
+            useCases = listOf(useCase(mandatory = true, listOf(0)), useCase(mandatory = false, listOf(1))),
+        )
+        val pid = DCAPICredentialQuerySelection("pid", "cred0")
+        val photoId = DCAPICredentialQuerySelection("photo id", "cred1")
+
+        assertEquals(
+            setOf(DocRequestId(0)),
+            matching.toFixedDcApiSubmissions(listOf(pid)) { it }.getOrThrow().keys,
+        )
+        assertEquals(
+            setOf(DocRequestId(0), DocRequestId(1)),
+            matching.toFixedDcApiSubmissions(listOf(pid, photoId)) { it }.getOrThrow().keys,
+        )
+    }
+
+    @Test
+    fun failsForIsoSelectionMissingAMandatoryUseCase() {
+        val matching = isoMatchingResult(
+            credentials = listOf("pid", "photo id"),
+            matches = listOf(listOf(isoTestMatch(0, "ns", "given_name")), listOf(isoTestMatch(1, "ns", "portrait"))),
+            useCases = listOf(useCase(mandatory = true, listOf(0)), useCase(mandatory = false, listOf(1))),
+        )
+
+        assertTrue(matching.toFixedDcApiSubmissions(listOf(DCAPICredentialQuerySelection("photo id", "cred1"))) { it }.isFailure)
+    }
+
+    @Test
+    fun failsForIsoSelectionOfACredentialNotMatchingTheDocumentRequest() {
+        val matching = isoMatchingResult(
+            credentials = listOf("mdl", "pid"),
+            matches = listOf(listOf(isoTestMatch(0, "ns", "age_over_18")), listOf(isoTestMatch(1, "ns", "age_over_18"))),
+            useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
+        )
+
+        assertTrue(matching.toFixedDcApiSubmissions(listOf(DCAPICredentialQuerySelection("mdl", "cred1"))) { it }.isFailure)
+        assertTrue(matching.toFixedDcApiSubmissions(listOf(DCAPICredentialQuerySelection("other", "cred1"))) { it }.isFailure)
+    }
+
+    @Test
+    fun failsForIsoSelectionOfAnUnknownDocumentRequest() {
+        val matching = isoMatchingResult(
+            credentials = listOf("mdl"),
+            matches = listOf(listOf(isoTestMatch(0, "ns", "age_over_18"))),
+        )
+
+        listOf("cred1", "cred-1", "credential", "mdl").forEach { query ->
+            assertTrue(matching.toFixedDcApiSubmissions(listOf(DCAPICredentialQuerySelection("mdl", query))) { it }.isFailure)
+        }
+    }
+
+    @Test
+    fun submitsSeveralIsoDocumentsOnlyIfTheDocumentRequestAllowsIt() {
+        val selections = listOf(
+            DCAPICredentialQuerySelection("first", "cred0"),
+            DCAPICredentialQuerySelection("second", "cred0"),
+        )
+        val matches = listOf(listOf(isoTestMatch(0, "ns", "given_name"), isoTestMatch(1, "ns", "given_name")))
+
+        val allowed = isoMatchingResult(listOf("first", "second"), matches, multipleAllowed = setOf(0))
+        assertEquals(
+            listOf("first", "second"),
+            allowed.toFixedDcApiSubmissions(selections) { it }.getOrThrow().getValue(DocRequestId(0)).map { it.credential },
+        )
+        val unique = isoMatchingResult(listOf("first", "second"), matches)
+        assertTrue(unique.toFixedDcApiSubmissions(selections) { it }.isFailure)
+    }
+
+    @Test
+    fun submitsTheDefaultIsoSubmissionWithoutSelectedQueries() {
+        val matching = isoMatchingResult(
+            credentials = listOf("mdl", "pid"),
+            matches = listOf(listOf(isoTestMatch(0, "ns", "age_over_18")), listOf(isoTestMatch(1, "ns", "age_over_18"))),
+            useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
+        )
+
+        assertEquals(setOf(DocRequestId(0)), matching.toFixedDcApiSubmissions(emptyList()) { it }.getOrThrow().keys)
     }
 
     /** Matches every credential to each query of [matchingQueries], and to no other query. */

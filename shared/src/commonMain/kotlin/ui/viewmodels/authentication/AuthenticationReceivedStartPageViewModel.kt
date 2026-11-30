@@ -2,7 +2,6 @@ package ui.viewmodels.authentication
 
 import androidx.compose.ui.graphics.ImageBitmap
 import at.asitplus.openid.TransactionDataBase64Url
-import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -21,8 +20,11 @@ class AuthenticationReceivedStartPageViewModel(
     val serviceProviderLocalizedLocation: String?,
     /** `null` while the request is being prepared. */
     val presentationRequest: CredentialPresentationRequest?,
-    /** The DCQL credential queries the system already selected credentials for, e.g. in the DC API picker. */
-    val credentialQueryIdsSelectedForPresentation: Set<DCQLCredentialQueryIdentifier> = emptySet(),
+    /**
+     * The queries the system already selected credentials for, e.g. in the DC API picker, by their keys in the
+     * selection flow, see [ui.presentation.PresentationBuilderRequest].
+     */
+    val queryKeysSelectedForPresentation: Set<String> = emptySet(),
     /** The validation of the relying party, `null` if there is none yet, e.g. before the request is available. */
     val relyingPartyValidation: RelyingPartyValidationUi?,
     val transactionData: TransactionDataBase64Url? = null,

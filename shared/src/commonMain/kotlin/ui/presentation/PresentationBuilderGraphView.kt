@@ -10,6 +10,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.DocRequestId
+import at.asitplus.iso.DocRequestSubmissionOption
+import at.asitplus.iso.checkUseCaseRequirements
+import at.asitplus.iso.itemsRequest
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.valera.resources.Res
@@ -57,7 +61,7 @@ fun PresentationBuilderGraphView(
     onSubmit: (CredentialPresentationSubmissions<SubjectCredentialStore.StoreEntry>) -> Unit,
     trustListService: TrustListService,
     fixedCredentialSelection: Boolean = false,
-    /** The DCQL credential query the system selected each credential for, see [toFixedDcApiSubmissions] */
+    /** The query the system selected each credential for, see both [toFixedDcApiSubmissions] */
     fixedCredentialQuerySelections: List<DCAPICredentialQuerySelection> = emptyList(),
     relyingPartyValidation: RelyingPartyValidationUi? = null,
     /** Whether the selection shows the relying party on its first page, as no start page has shown it. */
@@ -183,7 +187,10 @@ fun PresentationBuilderGraphView(
                     )
                 } else {
                     if (fixedCredentialSelection) {
-                        val fixedSubmissionsResult = queryMatchingResult.matchingResult.toDefaultSubmission()
+                        val fixedSubmissionsResult = queryMatchingResult.toFixedDcApiSubmissions(
+                            credentialQuerySelections = fixedCredentialQuerySelections,
+                            dcApiId = { it.getDcApiId() },
+                        )
                         val fixedSubmissions = fixedSubmissionsResult.getOrNull()
                         if (fixedSubmissions == null) {
                             LaunchedEffect(Unit) { onError(requireNotNull(fixedSubmissionsResult.exceptionOrNull())) }
@@ -251,6 +258,54 @@ internal fun <Credential : Any> DCQLMatchingResult<Credential>.toFixedDcApiSubmi
         dcqlQuery.checkCredentialSetQueryRequirements(submissions.keys).getOrThrow()
         submissions
     }
+
+/**
+ * Submits the ISO documents the system selected through the DC API.
+ *
+ * The matcher asks the system for an ISO device request as for a DCQL query, whose credential query
+ * `cred<i>` is the document request at position i, see `Request.cpp`, so that the system reports each document
+ * request it selected a credential for, see [credentialQuerySelections], as it showed the data elements of that
+ * document request, and the choice of use cases and document sets this makes. Without [credentialQuerySelections],
+ * the default submission of VC-K is presented.
+ */
+internal fun <Credential : Any> IsoDeviceRetrievalMatchingResult<Credential>.toFixedDcApiSubmissions(
+    credentialQuerySelections: List<DCAPICredentialQuerySelection>,
+    dcApiId: (Credential) -> String,
+): KmmResult<Map<DocRequestId, List<DocRequestSubmissionOption<Credential>>>> = catching {
+    if (credentialQuerySelections.isEmpty()) {
+        return@catching matchingResult.toDefaultSubmission().getOrThrow()
+    }
+    val deviceRequest = presentationRequest.deviceRequest
+    val submissions = credentialQuerySelections.distinct().groupBy(
+        keySelector = { it.toDocRequestId() },
+    ).mapValues { (id, selections) ->
+        require(selections.size == 1 || deviceRequest.itemsRequest(id).requestInfo?.uniqueDocSetRequired == false) {
+            "The system selected several credentials for document request $id, which allows only one"
+        }
+        selections.map { selection ->
+            require(matchingResult.credentials.any { dcApiId(it) == selection.credentialId }) {
+                "The selected credential ${selection.credentialId} is not available"
+            }
+            matchingResult.docRequestMatches[id].orEmpty().firstOrNull { dcApiId(it.credential) == selection.credentialId }
+                ?: throw IllegalArgumentException(
+                    "The selected credential ${selection.credentialId} does not satisfy document request $id"
+                )
+        }
+    }
+    deviceRequest.checkUseCaseRequirements(submissions.keys).getOrThrow()
+    submissions
+}
+
+/** The document request of an ISO device request the matcher names as credential query `cred<i>`. */
+private fun DCAPICredentialQuerySelection.toDocRequestId(): DocRequestId =
+    credentialQueryId.takeIf { it.startsWith(ISO_DOC_REQUEST_QUERY_ID_PREFIX) }
+        ?.removePrefix(ISO_DOC_REQUEST_QUERY_ID_PREFIX)
+        ?.toIntOrNull()
+        ?.takeIf { it >= 0 }
+        ?.let { DocRequestId(it) }
+        ?: throw IllegalArgumentException("The system selected a credential for the unknown query $credentialQueryId")
+
+private const val ISO_DOC_REQUEST_QUERY_ID_PREFIX = "cred"
 
 private fun <Credential : Any> DCQLMatchingResult<Credential>.toSelectedSubmissions(
     credentialQuerySelections: List<DCAPICredentialQuerySelection>,

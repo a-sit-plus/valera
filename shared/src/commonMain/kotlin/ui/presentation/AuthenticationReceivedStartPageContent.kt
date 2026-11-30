@@ -125,8 +125,7 @@ fun AuthenticationReceivedStartPageContent(
                                         credentialSets = presentationRequest.dcqlQuery
                                             .toPresentationBuilderCredentialSets(),
                                         credentialUiModels = uiModels.mapKeys { it.key.string },
-                                        selectedQueryKeys = vm.credentialQueryIdsSelectedForPresentation
-                                            .mapTo(mutableSetOf()) { it.string },
+                                        selectedQueryKeys = vm.queryKeysSelectedForPresentation,
                                     )
                                 }
                             }
@@ -157,7 +156,7 @@ fun AuthenticationReceivedStartPageContent(
                                             credentialSets = presentationRequest.deviceRequest
                                                 .toPresentationBuilderCredentialSets(),
                                             credentialUiModels = uiModels,
-                                            selectedQueryKeys = emptySet(),
+                                            selectedQueryKeys = vm.queryKeysSelectedForPresentation,
                                         )
                                     }
                             }

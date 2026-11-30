@@ -414,13 +414,14 @@ public class AndroidPlatformAdapter(
     private data class SelectionInfo(
         val protocol: String,
         val documentIds: List<String>,
-        /** The DCQL credential query the matcher selected each document for, if it reported them */
+        /** The query the matcher selected each document for, if it reported them, see DCAPIVerificationRequest */
         val credentialQuerySelections: List<DCAPICredentialQuerySelection> = emptyList(),
     )
 
     /**
      * An entry of the credential picker, `<combination> <protocol> <documentId>`, followed by the identifier of the
-     * DCQL credential query the document is presented for, if the matcher reports one, see `addToCredmanPicker`.
+     * DCQL credential query the document is presented for, if the matcher reports one, see `addToCredmanPicker`; for
+     * an ISO mdoc request, `cred<i>` for the document request at position i.
      */
     private data class SelectedEntry(
         val protocol: String,
@@ -552,12 +553,13 @@ public class AndroidPlatformAdapter(
             if (ExchangeProtocolIdentifier(selectionInfo.protocol).isIsoMdocRequest) {
                 // Keeps the request as received, whose reader authentication signs it
                 DCAPIVerificationRequest(
-                    isoMdocDcApiRequest(
+                    request = isoMdocDcApiRequest(
                         rawRequest = requestJson.rawRequestData(selectionInfo.protocol),
                         callingOrigin = callingOrigin,
                         credentialIds = credentialIds,
                         callingPackageName = callingPackageName,
-                    )
+                    ),
+                    credentialQuerySelections = selectionInfo.credentialQuerySelections,
                 )
             } else {
                 DCAPIVerificationRequest(

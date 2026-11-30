@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
+import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.scope.Scope
 
@@ -41,12 +42,19 @@ fun DCAPIPresentationGraphView(
     val isSubmitting by viewModel.isSubmitting.collectAsState()
     val queryMatchingResult = (matchingResult as? UiStateSuccess)?.value
         ?.selectionProvider?.queryMatchingResult
-    val selectedCredentialQueryIds = if (dcApiRequest.credentialIds?.isNotEmpty() == true) {
-        (queryMatchingResult as? DCQLMatchingResult)
-            ?.toFixedDcApiSubmissions(credentialQuerySelections) { it.getDcApiId() }
-            ?.getOrNull()
-            ?.keys
-            .orEmpty()
+    // The queries of the selection flow, see PresentationBuilderRequest, the system selected credentials for
+    val selectedQueryKeys = if (dcApiRequest.credentialIds?.isNotEmpty() == true) {
+        when (queryMatchingResult) {
+            is DCQLMatchingResult -> queryMatchingResult
+                .toFixedDcApiSubmissions(credentialQuerySelections) { it.getDcApiId() }
+                .getOrNull()?.keys?.map { it.string }
+
+            is IsoDeviceRetrievalMatchingResult -> queryMatchingResult
+                .toFixedDcApiSubmissions(credentialQuerySelections) { it.getDcApiId() }
+                .getOrNull()?.keys?.map { it.toQueryKey() }
+
+            null -> null
+        }.orEmpty().toSet()
     } else {
         emptySet()
     }
@@ -85,7 +93,7 @@ fun DCAPIPresentationGraphView(
             is RequestParametersFrom.IsoMdocDcApi -> null
         },
         presentationRequest = queryMatchingResult?.presentationRequest,
-        credentialQueryIdsSelectedForPresentation = selectedCredentialQueryIds,
+        queryKeysSelectedForPresentation = selectedQueryKeys,
         showStartRoute = showStartRoute,
         // a request parameters object, as the exhaustive check of its variants above tells
         type = PresentationType.Remote(dcApiRequest),
