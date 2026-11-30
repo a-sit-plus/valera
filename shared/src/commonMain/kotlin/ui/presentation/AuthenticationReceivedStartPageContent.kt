@@ -26,8 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import at.asitplus.iso.DocRequestId
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
-import at.asitplus.openid.dcql.DCQLCredentialSetQuery
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.heading_label_authenticate_at_device_screen
 import at.asitplus.valera.resources.heading_label_show_data_third_party
@@ -38,6 +38,7 @@ import at.asitplus.valera.resources.text_label_credential_request_or
 import at.asitplus.valera.resources.text_label_mandatory_dataset
 import at.asitplus.valera.resources.text_label_optional_dataset
 import at.asitplus.wallet.app.common.DcqlConsentData
+import at.asitplus.wallet.app.common.IsoDeviceRequestConsentData
 import at.asitplus.wallet.app.common.catchingUnlessCancelled
 import at.asitplus.wallet.app.common.extractConsentData
 import at.asitplus.wallet.app.common.toCredentialQueryUiModel
@@ -46,10 +47,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import ui.composables.DataDisplaySection
-import ui.composables.IsoDeviceRequestPreview
 import ui.composables.PresentationRequestLoadingIndicator
 import ui.composables.ScreenHeading
 import ui.composables.TrustState
+import ui.composables.toCredentialQueryUiModel
 import ui.viewmodels.authentication.AuthenticationReceivedStartPageViewModel
 import ui.views.authentication.TransactionDataView
 
@@ -120,19 +121,47 @@ fun AuthenticationReceivedStartPageContent(
                                     PresentationRequestLoadingIndicator()
                                 }
                                 consentData?.mapValues { it.value.toCredentialQueryUiModel() }?.let { uiModels ->
-                                    RequestedDcqlCredentialSets(
-                                        credentialSets = presentationRequest.dcqlQuery.requestedCredentialSetQueries,
-                                        credentialUiModels = uiModels,
-                                        selectedCredentialQueryIds = vm.credentialQueryIdsSelectedForPresentation,
+                                    RequestedCredentialSets(
+                                        credentialSets = presentationRequest.dcqlQuery
+                                            .toPresentationBuilderCredentialSets(),
+                                        credentialUiModels = uiModels.mapKeys { it.key.string },
+                                        selectedQueryKeys = vm.credentialQueryIdsSelectedForPresentation
+                                            .mapTo(mutableSetOf()) { it.string },
                                     )
                                 }
                             }
 
-                            is CredentialPresentationRequest.IsoDeviceRetrieval -> IsoDeviceRequestPreview(
-                                presentationRequest = presentationRequest,
-                                errorAction = errorAction,
-                                showZkMode = vm.type.showsZkMode,
-                            )
+                            is CredentialPresentationRequest.IsoDeviceRetrieval -> Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Resolved per document request, as scheme resolution may fetch type metadata: one
+                                // unresolvable document type reports its own error, and leaves out its document only
+                                val consentData by produceState<Map<String, IsoDeviceRequestConsentData>?>(
+                                    null,
+                                    presentationRequest,
+                                ) {
+                                    value = presentationRequest.deviceRequest.docRequests.withIndex()
+                                        .mapNotNull { (index, docRequest) ->
+                                            withContext(Dispatchers.Default) {
+                                                catchingUnlessCancelled { docRequest.extractConsentData() }
+                                            }.onFailure(errorAction).getOrNull()
+                                                ?.let { DocRequestId(index).toQueryKey() to it }
+                                        }.toMap()
+                                }
+                                if (consentData == null) {
+                                    PresentationRequestLoadingIndicator()
+                                }
+                                consentData?.mapValues { it.value.toCredentialQueryUiModel(vm.type.showsZkMode) }
+                                    ?.let { uiModels ->
+                                        RequestedCredentialSets(
+                                            credentialSets = presentationRequest.deviceRequest
+                                                .toPresentationBuilderCredentialSets(),
+                                            credentialUiModels = uiModels,
+                                            selectedQueryKeys = emptySet(),
+                                        )
+                                    }
+                            }
+
                             null -> PresentationRequestLoadingIndicator()
                         }
                     }
@@ -148,10 +177,14 @@ fun AuthenticationReceivedStartPageContent(
 }
 
 @Composable
-private fun RequestedDcqlCredentialSets(
-    credentialSets: Collection<DCQLCredentialSetQuery>,
-    credentialUiModels: Map<DCQLCredentialQueryIdentifier, DCQLCredentialQueryUiModel>,
-    selectedCredentialQueryIds: Set<DCQLCredentialQueryIdentifier>,
+/**
+ * The sets of a request, i.e. DCQL credential sets or ISO use cases, each with its options and their queries, see
+ * [PresentationBuilderRequest]; the queries of [selectedQueryKeys] are highlighted, and the others faded, if any are.
+ */
+private fun RequestedCredentialSets(
+    credentialSets: List<PresentationBuilderCredentialSet>,
+    credentialUiModels: Map<String, DCQLCredentialQueryUiModel>,
+    selectedQueryKeys: Set<String>,
 ) {
     credentialSets.forEachIndexed { setIndex, credentialSet ->
         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
@@ -171,6 +204,9 @@ private fun RequestedDcqlCredentialSets(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.secondary,
                 )
+                credentialSet.subtitle(index = setIndex, count = credentialSets.size)?.let {
+                    Text(text = it, style = MaterialTheme.typography.titleSmall)
+                }
 
                 credentialSet.options.forEachIndexed { optionIndex, option ->
                     if (optionIndex > 0) {
@@ -195,9 +231,9 @@ private fun RequestedDcqlCredentialSets(
                                             it.attributesLocalized to it.otherAttributes
                                         },
                                         zkMode = credentialQueryUiModel.zkMode,
-                                        isSelectedForPresentation = queryIdentifier in selectedCredentialQueryIds,
-                                        isFaded = selectedCredentialQueryIds.isNotEmpty() &&
-                                                queryIdentifier !in selectedCredentialQueryIds,
+                                        isSelectedForPresentation = queryIdentifier in selectedQueryKeys,
+                                        isFaded = selectedQueryKeys.isNotEmpty() &&
+                                                queryIdentifier !in selectedQueryKeys,
                                     )
                                 }
                                 if (queryIndex < option.lastIndex) {

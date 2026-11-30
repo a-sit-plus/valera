@@ -104,6 +104,36 @@ class PresentationBuilderRequestTest {
         assertTrue(request.queries.getValue("1").allowsMultiple)
     }
 
+    /** The start page shows the use cases of a request before matching, with purpose hints only if it has use cases. */
+    @Test
+    fun showsTheUseCasesOfADeviceRequestBeforeMatching() {
+        val ageVerification = mapOf(UseCase.PURPOSE_CONTROLLER_ISO to UseCase.PURPOSE_AGE_VERIFICATION)
+        val withUseCases = isoMatchingResult(
+            credentials = listOf("credential"),
+            matches = listOf(emptyList(), emptyList()),
+            useCases = listOf(
+                useCase(mandatory = true, listOf(0), purposeHints = ageVerification),
+                useCase(mandatory = false, listOf(1)),
+            ),
+        ).presentationRequest.deviceRequest
+        val withoutUseCases = isoMatchingResult(
+            credentials = listOf("credential"),
+            matches = listOf(emptyList(), emptyList()),
+        ).presentationRequest.deviceRequest
+
+        assertEquals(
+            listOf(
+                PresentationBuilderCredentialSet(true, listOf(listOf("0")), purposeHints = ageVerification),
+                PresentationBuilderCredentialSet(false, listOf(listOf("1")), purposeHints = emptyMap()),
+            ),
+            withUseCases.toPresentationBuilderCredentialSets(),
+        )
+        assertEquals(
+            listOf(PresentationBuilderCredentialSet(true, listOf(listOf("0", "1")), purposeHints = null)),
+            withoutUseCases.toPresentationBuilderCredentialSets(),
+        )
+    }
+
     /** Without use cases, every document request is asked for, as one mandatory use case of all of them. */
     @Test
     fun asksForEveryDocumentRequestWithoutUseCases() {

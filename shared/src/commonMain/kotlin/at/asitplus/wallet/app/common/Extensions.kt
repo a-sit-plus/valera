@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.ElementReference
 import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentIndex
@@ -87,6 +88,11 @@ data class IsoDeviceRequestConsentData(
      */
     val retainedAttributes: Set<DCQLClaimsPathPointer>,
     val zkMode: ZkMode = ZkMode.UNKNOWN,
+    /**
+     * The alternative element sets of requested elements (ISO/IEC DIS 18013-5:2026, 10.2.4): the mdoc may disclose
+     * all elements of one of them instead of the requested element, e.g. `birth_date` instead of `age_over_18`.
+     */
+    val alternatives: Map<DCQLClaimsPathPointer, List<List<DCQLClaimsPathPointer>>> = emptyMap(),
 ) {
     fun intendsToRetain(path: DCQLClaimsPathPointer) = path in retainedAttributes
 }
@@ -108,8 +114,15 @@ suspend fun DocRequest.extractConsentData(): IsoDeviceRequestConsentData {
         attributes = elements.map { it.first },
         retainedAttributes = elements.filter { it.second }.mapTo(mutableSetOf()) { it.first },
         zkMode = zkMode(),
+        alternatives = request.requestInfo?.alternativeDataElements.orEmpty().associate { alternative ->
+            alternative.requestedElement.toClaimsPath() to alternative.alternativeElementSets.map { set ->
+                set.map { it.toClaimsPath() }
+            }
+        },
     )
 }
+
+private fun ElementReference.toClaimsPath() = DCQLClaimsPathPointer(namespace, dataElementIdentifier)
 
 /**
  * The consent data of this document request in the form of a DCQL credential query's, for the selection pages that

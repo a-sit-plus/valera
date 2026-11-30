@@ -2,9 +2,12 @@ package ui.presentation
 
 import at.asitplus.KmmResult
 import at.asitplus.catching
+import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.iso.itemsRequest
+import at.asitplus.iso.requestedUseCases
+import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.wallet.app.common.DcqlConsentData
 import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.extractConsentData
@@ -65,12 +68,7 @@ fun DCQLMatchingResult<*>.toPresentationBuilderRequest(
 ): PresentationBuilderRequest {
     val dcqlQuery = presentationRequest.dcqlQuery
     return PresentationBuilderRequest(
-        credentialSets = dcqlQuery.requestedCredentialSetQueries.map { set ->
-            PresentationBuilderCredentialSet(
-                required = set.required,
-                options = set.options.map { option -> option.map { it.string } },
-            )
-        },
+        credentialSets = dcqlQuery.toPresentationBuilderCredentialSets(),
         queries = dcqlQuery.credentials.associate { query ->
             query.id.string to PresentationBuilderQuery(
                 allowsMultiple = query.multiple,
@@ -83,6 +81,31 @@ fun DCQLMatchingResult<*>.toPresentationBuilderRequest(
             )
         },
     )
+}
+
+/** The credential sets of this query, or one required set of all its credential queries if it has none. */
+fun DCQLQuery.toPresentationBuilderCredentialSets(): List<PresentationBuilderCredentialSet> =
+    requestedCredentialSetQueries.map { set ->
+        PresentationBuilderCredentialSet(
+            required = set.required,
+            options = set.options.map { option -> option.map { it.string } },
+        )
+    }
+
+/**
+ * The use cases of this request, or one mandatory use case of all its document requests if it has none, see
+ * [requestedUseCases], before any credential is matched: with purpose hints, empty if a use case has none, only if
+ * the request has use cases.
+ */
+fun DeviceRequest.toPresentationBuilderCredentialSets(): List<PresentationBuilderCredentialSet> {
+    val hasUseCases = deviceRequestInfo?.value?.useCases != null
+    return requestedUseCases.map { useCase ->
+        PresentationBuilderCredentialSet(
+            required = useCase.mandatory,
+            options = useCase.documentSets.map { set -> set.map { DocRequestId(it.toInt()).toQueryKey() } },
+            purposeHints = if (hasUseCases) useCase.purposeHints.orEmpty() else null,
+        )
+    }
 }
 
 /** The key of the query of a document request in the selection flow. */

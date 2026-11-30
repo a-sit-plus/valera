@@ -1,7 +1,10 @@
 package at.asitplus.wallet.app.common
 
+import at.asitplus.iso.AlternativeDataElementsSet
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.DocRequestInfo
+import at.asitplus.iso.ElementReference
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
@@ -186,6 +189,52 @@ class ConsentDataResolutionTest {
         assertFalse(consentData.intendsToRetain(givenName))
         // the request is resolved into fresh path instances, which are compared by value
         assertTrue(consentData.intendsToRetain(DCQLClaimsPathPointer(TEST_NAMESPACE, "family_name")))
+    }
+
+    /** A data element may be disclosed as one of its alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.4). */
+    @Test
+    fun reportsAlternativeElementSetsPerDataElement() = runTest {
+        registerTestMetadata()
+        val ageOver18 = ElementReference(TEST_NAMESPACE, "age_over_18")
+        val docRequest = DocRequest(
+            itemsRequest = ByteStringWrapper(
+                ItemsRequest(
+                    docType = TEST_DOCTYPE,
+                    namespaces = mapOf(
+                        TEST_NAMESPACE to ItemsRequestList(listOf(SingleItemsRequest("age_over_18", false)))
+                    ),
+                    requestInfo = DocRequestInfo(
+                        alternativeDataElements = listOf(
+                            AlternativeDataElementsSet(
+                                requestedElement = ageOver18,
+                                alternativeElementSets = listOf(
+                                    listOf(ElementReference(TEST_NAMESPACE, "birth_date")),
+                                    listOf(
+                                        ElementReference(TEST_NAMESPACE, "birth_year"),
+                                        ElementReference(TEST_NAMESPACE, "birth_month"),
+                                    ),
+                                ),
+                            )
+                        ),
+                    ),
+                )
+            )
+        )
+
+        val consentData = docRequest.extractConsentData()
+
+        assertEquals(
+            mapOf(
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "age_over_18") to listOf(
+                    listOf(DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_date")),
+                    listOf(
+                        DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_year"),
+                        DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_month"),
+                    ),
+                ),
+            ),
+            consentData.alternatives,
+        )
     }
 
     private fun deviceRequest(

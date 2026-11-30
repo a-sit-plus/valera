@@ -143,6 +143,8 @@
     <string name="text_label_optional">Optional</string>
     <string name="text_label_all_claims_requested">Alle Attribute</string>
     <string name="text_label_intent_to_retain">wird gespeichert</string>
+    <string name="text_label_alternative_or">oder</string>
+    <string name="text_label_alternative_and">und</string>
     <string name="zk_mode_badge_plain">Klassisch</string>
     <string name="zk_mode_badge_zk_with_plain_fallback">ZK versuchen</string>
     <string name="zk_mode_badge_zk_required">ZK erzwingen</string>

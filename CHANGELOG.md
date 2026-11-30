@@ -13,6 +13,7 @@
  * Presentation: Select credentials for ISO mdoc requests, over proximity, OpenID4VP and the DC API, on the same pages as for DCQL queries: choose a document set of each use case and whether to present an optional one, labelled with its purpose (identity, driving privilege, or age verification) or its position, choose several credentials for a document request that allows it, with no credential preselected, show the details of the relying party on the first page if there is no start page, e.g. after the pre-request page of the DC API on iOS, and confirm on a final page, which shows why a choice of document sets is not accepted
  * Proximity presentation: Show the request of a reader on the same first page as for remote presentations
  * Presentation: Show the validation report of the relying party on the first page only, the final page repeats only who receives the data; without a start page, e.g. after the pre-request page of the DC API on iOS, the first selection page shows the relying party as the start page does, with its name, location, trust, and validation
+ * Presentation: Show what an ISO mdoc request asks for on the first page grouped by use case, as for the credential sets of DCQL queries: each required or optional, with its purpose, its alternative document sets, and alternative data elements, e.g. “Age over 18 or Birth date”
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0
