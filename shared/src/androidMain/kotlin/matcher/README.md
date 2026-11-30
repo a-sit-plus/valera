@@ -1,4 +1,4 @@
-
+# Credential Manager matcher
 
 This directory contains a Credman matcher written in C/C++ based on the
 [Multipaz matcher](https://github.com/openwallet-foundation/multipaz/tree/main/multipaz-dcapi-credman/src/androidMain/matcher).
@@ -6,11 +6,13 @@ The source was last synchronized with upstream commit
 [`f83461b82fb243237050afa49f75df7bfce0551c`](https://github.com/openwallet-foundation/multipaz/commit/f83461b82fb243237050afa49f75df7bfce0551c).
 
 To compile it you need the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases)
-toolchain installed, specifically version 20. It should be installed in `~/wasi-sdk-20.0`.
+toolchain installed, specifically version 20. It should be installed in `~/wasi-sdk-20.0`;
+if it is installed elsewhere, pass its compilers to `make`, e.g.
+`make WASM_CLANG=/path/to/wasi-sdk-20.0/bin/clang WASM_CLANGPP=/path/to/wasi-sdk-20.0/bin/clang++`.
+To check a toolchain, build the current sources: they rebuild the committed asset byte for byte.
 
-The bundled `Makefile` will build the `build/matcher.wasm` binary which can be copied
-into `../assets/identitycredentialmatcher.wasm` where it will get picked up as part
-of the identity-appsupport library. The following command-line does this
+The bundled `Makefile` builds the `build/matcher.wasm` binary, which the app bundles as
+`androidApp/src/main/assets/dcapimatcher.wasm`. The following command line builds and copies it:
 
 ```shell
 $ make clean && make -j && cp build/matcher.wasm ../../../../../androidApp/src/main/assets/dcapimatcher.wasm
@@ -26,9 +28,18 @@ License, Version 2.0.
 ## Valera patches
 
 Local changes that must survive a source refresh from the parent projects are stored in
-the `patches` directory. After replacing the matcher sources with a newer upstream version,
-apply each patch before rebuilding the WebAssembly asset. For example, from the repository
-root run:
+the `patches` directory.
+
+To synchronize with a newer upstream version, copy upstream's `CredentialDatabase.*`,
+`Request.*`, `dcql.*`, `matcher.cpp`, `main.cpp` and their unchanged helpers (`cppbor*`,
+`credentialmanager.h`, `logger.*`, `paths.*`, `base64.h`, `x509_aki.h`) over these files. Keep
+this `Makefile` and `README.md`. Do not copy upstream's `cJSON.*`, as the matcher uses the copy in
+`../matcher_common`, nor `issuance_main.cpp` and `issuance_matcher.cpp`, as Valera's issuance
+matcher lives in `../matcher_issuance_hardcoded`. Remove the trailing blank lines upstream leaves
+at the end of `CredentialDatabase.cpp`, which `git diff --check` reports.
+
+Then apply each patch before rebuilding the WebAssembly asset. Each patch builds on the ones
+before it, in the order the shell lists them. For example, from the repository root run:
 
 ```shell
 for patch in shared/src/androidMain/kotlin/matcher/patches/*.patch; do
@@ -42,7 +53,22 @@ cp build/matcher.wasm ../../../../../androidApp/src/main/assets/dcapimatcher.was
 
 The `--check` command detects upstream conflicts without changing files. If it fails, port
 the small change manually and refresh the patch before committing the updated matcher source
-and generated asset together.
+and generated asset together. To refresh the patches, commit the upstream sources and then each
+patch in a local commit of its own, and write each patch as the diff of its commit to the one
+before. Store blank context lines without their leading space, as the existing patches do, so
+that `git diff --check` does not report them; `git apply` accepts them either way.
+
+`report-credential-query-id.patch` appends the identifier of the DCQL credential query to each
+entry ID, i.e. `<combination> <protocol> <documentId> <credentialQueryId>`, as the picker shows
+the claims of that query. The wallet presents the selected credential for exactly that query.
+Upstream reports only the document, which may match several queries, e.g. alternative options of
+one credential set, so the wallet could not tell which claims the user agreed to share. An ISO
+mdoc device request is matched as a DCQL query whose credential query `cred<i>` is the document
+request at position i, and whose credential sets are its use cases, so the wallet presents each
+selected document for its document request, which carries the use cases and document sets the
+user chose. The identifier is kept on every match, including the separate entries upstream adds
+for each credential of a query with `multiple` or a document request with `uniqueDocSetRequired`
+false.
 
 Upstream adds a field to an entry that would otherwise show none, i.e. for a credential query
 that names no claims or only device-signed ones, as Android's system picker does not show an
@@ -117,9 +143,3 @@ It prints `MATCH` (exit 0) or `NO MATCH` (exit 1), using `openid4vp-v1-unsigned`
 An optional final protocol argument overrides that default. Pass the DCQL object itself,
 not an OpenID4VP request envelope. Rebuild and exercise the actual WASM asset separately after
 source changes; host checks do not replace the bundled-asset requirement.
-
-`report-credential-query-id.patch` appends the identifier of the DCQL credential query to each
-entry ID, i.e. `<combination> <protocol> <documentId> <credentialQueryId>`, as the picker shows
-the claims of that query. The wallet presents the selected credential for exactly that query.
-Upstream reports only the document, which may match several queries, e.g. alternative options of
-one credential set, so the wallet could not tell which claims the user agreed to share.
