@@ -19,6 +19,7 @@ import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.getLocalization
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.uiLabel
 import at.asitplus.wallet.app.common.toDisplayString
+import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.RequestCredentialAttributesValidity
 import at.asitplus.wallet.lib.data.ConstantIndex
 import org.jetbrains.compose.resources.stringResource
 import ui.presentation.CredentialQueryUiModel
@@ -35,26 +36,36 @@ internal fun PresentationRequestLoadingIndicator() {
 }
 
 /**
- * What an ISO document request asks for, as the start page shows it: each requested data element with its
- * alternatives, e.g. "Age over 18 or Birth date" (ISO/IEC DIS 18013-5:2026, 10.2.4), marked if the verifier intends
- * to retain it, and, if [showZkMode], whether it asks for a zero-knowledge proof.
+ * What an ISO document request asks for, as the start page and the selection pages show it: each requested data
+ * element with its alternatives, e.g. "Age over 18 or Birth date" (ISO/IEC DIS 18013-5:2026, 10.2.4), marked if the
+ * verifier intends to retain it, and, if [showZkMode], whether it asks for a zero-knowledge proof. With
+ * [allowedAttributes], each element is marked by whether the relying party is registered to request it, see
+ * [IsoDeviceRequestConsentData.registeredAttributes].
  */
 @Composable
-fun IsoDeviceRequestConsentData.toCredentialQueryUiModel(showZkMode: Boolean): CredentialQueryUiModel {
+fun IsoDeviceRequestConsentData.toCredentialQueryUiModel(
+    showZkMode: Boolean,
+    allowedAttributes: RequestCredentialAttributesValidity? = null,
+): CredentialQueryUiModel {
     val or = stringResource(Res.string.text_label_alternative_or)
     val and = stringResource(Res.string.text_label_alternative_and)
     val intentToRetain = stringResource(Res.string.text_label_intent_to_retain)
+    val labels = attributes.associateWith { path ->
+        val label = (listOf(listOf(path)) + alternatives[path].orEmpty()).joinToString(" $or ") { set ->
+            set.joinToString(" $and ") { attributeLabel(it) }
+        }
+        if (intendsToRetain(path)) "$label ($intentToRetain)" else label
+    }
     return CredentialQueryUiModel(
         credentialRepresentationLocalized = ConstantIndex.CredentialRepresentation.ISO_MDOC.uiLabel(),
         credentialSchemeLocalized = scheme.uiLabel(),
         requestedAttributesLocalized = CredentialQueryUiModelAttributeLabels(
-            attributesLocalized = attributes.map { path ->
-                val label = (listOf(listOf(path)) + alternatives[path].orEmpty()).joinToString(" $or ") { set ->
-                    set.joinToString(" $and ") { attributeLabel(it) }
-                }
-                if (intendsToRetain(path)) "$label ($intentToRetain)" else label
-            },
+            attributesLocalized = labels.values.toList(),
             otherAttributes = 0,
+            // keyed by the label the page shows, which includes the alternatives
+            allowedAttributes = allowedAttributes?.let { validity ->
+                registeredAttributes(validity).mapKeys { (path, _) -> labels.getValue(path) }
+            },
         ),
         zkMode = if (showZkMode) zkMode else ZkMode.UNKNOWN,
     )

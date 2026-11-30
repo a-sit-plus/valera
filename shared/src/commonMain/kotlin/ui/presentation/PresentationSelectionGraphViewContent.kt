@@ -13,10 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import at.asitplus.data.NonEmptyList.Companion.toNonEmptyList
 import at.asitplus.wallet.app.common.DcqlConsentData
+import at.asitplus.wallet.app.common.IsoDeviceRequestConsentData
+import at.asitplus.wallet.app.common.QueryConsentData
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.catchingUnlessCancelled
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.app.common.toCredentialQueryUiModel
+import ui.composables.toCredentialQueryUiModel
 import ui.composables.TrustState
 
 /**
@@ -100,7 +103,7 @@ fun PresentationSelectionGraphViewContent(
 
     // Resolved in a coroutine: scheme resolution may fetch type metadata when the in-memory
     // scheme index is still cold (fresh process); the progress indicator above bridges the gap.
-    val consentData by produceState<Map<String, DcqlConsentData>?>(null, presentationRequest) {
+    val consentData by produceState<Map<String, QueryConsentData>?>(null, presentationRequest) {
         value = catchingUnlessCancelled {
             presentationRequest.queries.mapValues { it.value.loadConsentData() }
         }.onFailure(errorAction).getOrNull()
@@ -126,9 +129,14 @@ fun PresentationSelectionGraphViewContent(
         {}
     }
 
-    val credentialQueryUiModels = consentData?.mapValues { entry ->
+    val credentialQueryUiModels = consentData?.mapValues { (key, data) ->
         // Only requests the registration of the relying party does not cover are marked
-        entry.value.toCredentialQueryUiModel(presentationRequest.queries[entry.key]?.allowedAttributes)
+        val allowedAttributes = presentationRequest.queries[key]?.allowedAttributes
+        when (data) {
+            is DcqlConsentData -> data.toCredentialQueryUiModel(allowedAttributes)
+            // as the start page shows it, with alternative data elements
+            is IsoDeviceRequestConsentData -> data.toCredentialQueryUiModel(type.showsZkMode, allowedAttributes)
+        }
     } ?: return
 
     requestedCredentialQueries.firstOrNull {

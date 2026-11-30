@@ -11,9 +11,10 @@ import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.wallet.app.common.DcqlConsentData
+import at.asitplus.wallet.app.common.IsoDeviceRequestConsentData
+import at.asitplus.wallet.app.common.QueryConsentData
 import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.extractConsentData
-import at.asitplus.wallet.app.common.extractQueryConsentData
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
@@ -60,8 +61,11 @@ class PresentationBuilderQuery(
     val zkMode: ZkMode,
     /** What the relying party is registered to request of this query, if its registration does not cover it all. */
     val allowedAttributes: RequestCredentialAttributesValidity?,
-    /** Resolves what the query asks for, which may fetch type metadata. */
-    val loadConsentData: suspend () -> DcqlConsentData,
+    /**
+     * Resolves what the query asks for, which may fetch type metadata: [DcqlConsentData] for a DCQL credential query,
+     * [IsoDeviceRequestConsentData] for an ISO document request.
+     */
+    val loadConsentData: suspend () -> QueryConsentData,
 )
 
 /** The selection flow of a DCQL query: query keys are the credential query identifiers. */
@@ -161,7 +165,7 @@ fun IsoDeviceRetrievalMatchingResult<*>.toPresentationBuilderRequest(
                 allowedAttributes = relyingPartyValidation.unregisteredAttributes {
                     (it as? WrpCredentialRequest.WrpDocRequest)?.query == docRequest
                 },
-                loadConsentData = { docRequest.extractQueryConsentData() },
+                loadConsentData = { docRequest.extractConsentData() },
             )
         },
     )

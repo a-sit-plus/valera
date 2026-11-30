@@ -72,12 +72,15 @@ private fun zkModeOf(hasZkSystems: Boolean, zkRequired: Boolean): ZkMode = when 
     else -> ZkMode.ZK_WITH_PLAIN_FALLBACK
 }
 
+/** What a query of a presentation request asks for, as the presentation pages show it. */
+sealed interface QueryConsentData
+
 data class DcqlConsentData(
     val representation: CredentialRepresentation,
     val scheme: CredentialScheme,
     val claimReferences: Collection<SingleClaimReference?>?,
     val zkMode: ZkMode = ZkMode.UNKNOWN,
-)
+) : QueryConsentData
 
 data class IsoDeviceRequestConsentData(
     val scheme: CredentialScheme,
@@ -93,8 +96,20 @@ data class IsoDeviceRequestConsentData(
      * all elements of one of them instead of the requested element, e.g. `birth_date` instead of `age_over_18`.
      */
     val alternatives: Map<DCQLClaimsPathPointer, List<List<DCQLClaimsPathPointer>>> = emptyMap(),
-) {
+) : QueryConsentData {
     fun intendsToRetain(path: DCQLClaimsPathPointer) = path in retainedAttributes
+
+    /**
+     * Whether the relying party is registered to request each of [attributes], by [validity], i.e. the validity of
+     * the requested element; its alternative element sets are offered by the request, not requested by name. An
+     * element [validity] does not name is not in the result.
+     */
+    fun registeredAttributes(validity: RequestCredentialAttributesValidity): Map<DCQLClaimsPathPointer, Boolean> =
+        attributes.mapNotNull { path ->
+            validity.firstOrNull { (reference, _) ->
+                reference is MdocClaimReference && DCQLClaimsPathPointer(reference.namespace, reference.claimName) == path
+            }?.let { (_, allowed) -> path to allowed }
+        }.toMap()
 }
 
 /** How the verifier asks for this document: as a plain mdoc, or as a zero-knowledge proof. */
@@ -125,22 +140,6 @@ suspend fun DocRequest.extractConsentData(): IsoDeviceRequestConsentData {
 }
 
 private fun ElementReference.toClaimsPath() = DCQLClaimsPathPointer(namespace, dataElementIdentifier)
-
-/**
- * The consent data of this document request in the form of a DCQL credential query's, for the selection pages that
- * both share: its data elements, in request order, as [MdocClaimReference]s.
- */
-suspend fun DocRequest.extractQueryConsentData(): DcqlConsentData {
-    val request = itemsRequest.value
-    return DcqlConsentData(
-        representation = ISO_MDOC,
-        scheme = resolveConsentScheme(ISO_MDOC, listOf(request.docType)),
-        claimReferences = request.namespaces.flatMap { (namespace, elements) ->
-            elements.entries.map { MdocClaimReference(namespace = namespace, claimName = it.dataElementIdentifier) }
-        },
-        zkMode = zkMode(),
-    )
-}
 
 /** Resolves every ISO document request independently and preserves request, namespace, and element order. */
 suspend fun DeviceRequest.extractConsentData(): List<IsoDeviceRequestConsentData> =
