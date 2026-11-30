@@ -7,6 +7,8 @@ import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.iso.itemsRequest
 import at.asitplus.iso.requestedUseCases
+import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
+import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.wallet.app.common.DcqlConsentData
 import at.asitplus.wallet.app.common.ZkMode
@@ -81,6 +83,28 @@ fun DCQLMatchingResult<*>.toPresentationBuilderRequest(
             )
         },
     )
+}
+
+/**
+ * The submission of the credentials the user chose for a DCQL query, by the index in
+ * [HolderDCQLQueryMatchingResult.credentialQueryMatches] for each credential query, as the selection only shows the
+ * matching credentials. A credential query without a chosen credential is not presented.
+ *
+ * Fails unless [checkSelection] accepts the credential sets the chosen credentials satisfy.
+ */
+fun <Credential : Any> HolderDCQLQueryMatchingResult<Credential>.toSubmission(
+    selection: PresentationBuilderSelection,
+): KmmResult<Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOption<Credential>>>> = catching {
+    checkSelection(selection).getOrThrow()
+    selection.submissionIndices.filterValues { it.isNotEmpty() }.entries.associate { (key, indices) ->
+        val queryId = DCQLCredentialQueryIdentifier(key)
+        val matches = credentialQueryMatches[queryId]
+            ?: throw IllegalArgumentException("The query has no credential query $queryId")
+        queryId to indices.map { index ->
+            matches.getOrNull(index.toInt())
+                ?: throw IllegalStateException("No credential at index $index matches credential query $queryId")
+        }
+    }
 }
 
 /** The credential sets of this query, or one required set of all its credential queries if it has none. */

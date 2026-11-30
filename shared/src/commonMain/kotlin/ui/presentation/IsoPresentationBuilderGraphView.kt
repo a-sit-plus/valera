@@ -106,5 +106,4 @@ private fun isoCredentialSubmissionCard(
     }
 
     override val credentialFreshnessSummary = freshnessState
-    override val matchingException: Throwable? = null
 }

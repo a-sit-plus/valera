@@ -115,7 +115,6 @@ private fun IsoSubmissionSummaryCard(
             credential = displayCredential,
             modifier = Modifier.fillMaxWidth(),
             allowMultiSelection = false,
-            matchingException = null,
         )
         TrustStatusBanner(trustState, Modifier.fillMaxWidth().padding(vertical = 12.dp))
         CredentialSummaryCardContent(displayCredential) { decodeToBitmap(it) }

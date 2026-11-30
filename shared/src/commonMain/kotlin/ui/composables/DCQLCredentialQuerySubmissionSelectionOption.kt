@@ -15,12 +15,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import at.asitplus.KmmResult
 import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
+import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
@@ -49,16 +49,14 @@ import ui.models.ResolvedCredential
 import ui.models.toFallbackResolvedCredential
 import ui.models.toResolvedCredential
 
-
-
+/** A credential for a DCQL credential query, showing the claims it discloses, which [option] matches. */
 @Composable
 fun DCQLCredentialQuerySubmissionSelectionOption(
     isSelected: Boolean,
     onToggleSelection: (() -> Unit)?,
     modifier: Modifier = Modifier,
     allowMultiSelection: Boolean,
-    credential: SubjectCredentialStore.StoreEntry,
-    matchingResult: KmmResult<DCQLCredentialQueryMatchingResult>,
+    option: DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
     trustListService: TrustListService,
     onLoadingChanged: (Boolean) -> Unit = {},
@@ -68,11 +66,12 @@ fun DCQLCredentialQuerySubmissionSelectionOption(
     onToggleSelection = onToggleSelection,
     modifier = modifier,
     allowMultiSelection = allowMultiSelection,
-    credential = credential,
-    disclosure = matchingResult,
-    matchingException = matchingResult.exceptionOrNull(),
+    credential = option.credential,
+    disclosure = option.matchingResult,
     labelAttributes = { adapter ->
-        adapter.labeledPresentationAttributes(credential.presentationAttributes(matchingResult))
+        adapter.labeledPresentationAttributes(
+            option.credential.presentationAttributes(option.matchingResult)
+        )
     },
     freshnessState = freshnessState,
     trustListService = trustListService,
@@ -100,7 +99,6 @@ fun IsoDocRequestSubmissionSelectionOption(
     allowMultiSelection = allowMultiSelection,
     credential = option.credential,
     disclosure = option.disclosedElements,
-    matchingException = null,
     labelAttributes = { adapter ->
         option.credential.labeledDisclosedAttributes(
             scheme = adapter.scheme,
@@ -117,8 +115,8 @@ fun IsoDocRequestSubmissionSelectionOption(
 )
 
 /**
- * A credential to choose for a query, showing what [labelAttributes] finds it discloses, which [disclosure] determines;
- * one that does not match, with [matchingException], can not be chosen.
+ * A credential that matches a query, to choose for it, showing what [labelAttributes] finds it discloses, which
+ * [disclosure] determines.
  */
 @Composable
 private fun CredentialSubmissionSelectionOption(
@@ -129,7 +127,6 @@ private fun CredentialSubmissionSelectionOption(
     allowMultiSelection: Boolean,
     credential: SubjectCredentialStore.StoreEntry,
     disclosure: Any,
-    matchingException: Throwable?,
     labelAttributes: (CredentialAdapter) -> List<Pair<String, Attribute?>>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
     trustListService: TrustListService,
@@ -178,13 +175,11 @@ private fun CredentialSubmissionSelectionOption(
         .collectAsState(initial = TrustState.EVALUATING)
 
     CredentialSelectionCardLayout(
-        isError = matchingException != null || when (val it = credentialFreshnessValidationState) {
+        isError = when (val it = credentialFreshnessValidationState) {
             is CredentialFreshnessValidationStateUiModel.Done -> !it.credentialFreshnessSummary.isNotBad
             CredentialFreshnessValidationStateUiModel.Loading -> false
         },
-        onClick = onToggleSelection.takeIf {
-            matchingException == null
-        } ?: {}.takeIf {
+        onClick = onToggleSelection ?: {}.takeIf {
             isSelected // make it look like it is enabled as long as it is selected
         },
         isSelected = isSelected,
@@ -192,7 +187,6 @@ private fun CredentialSubmissionSelectionOption(
     ) {
         CredentialSelectionCardHeader(
             credentialFreshnessValidationState = credentialFreshnessValidationState,
-            matchingException = matchingException,
             credential = displayCredential,
             modifier = Modifier.fillMaxWidth(),
             allowMultiSelection = allowMultiSelection,
@@ -204,9 +198,6 @@ private fun CredentialSubmissionSelectionOption(
         )
 
         CredentialSummaryCardContent(preview.credentialAdapter)
-        matchingException?.message?.let {
-            BigErrorText(it)
-        }
         HorizontalDivider(modifier = Modifier.fillMaxWidth())
         AnimatedVisibility(!isSelected) {
             Text(preview.labeledAttributes.joinToString(", ") { it.first })
@@ -242,9 +233,8 @@ private sealed interface CredentialPreviewState {
 }
 
 private fun SubjectCredentialStore.StoreEntry.presentationAttributes(
-    matchingResult: KmmResult<DCQLCredentialQueryMatchingResult>,
-): List<Pair<DCQLClaimsPathPointer, Any>> = when (val result = matchingResult.getOrNull()) {
-    null,
+    matchingResult: DCQLCredentialQueryMatchingResult,
+): List<Pair<DCQLClaimsPathPointer, Any>> = when (val result = matchingResult) {
     AllClaimsMatchingResult -> allClaims().leafClaims()
 
     // only claims that are not selectively disclosable will be presented

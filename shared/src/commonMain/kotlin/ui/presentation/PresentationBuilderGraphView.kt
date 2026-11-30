@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
-import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.unexpected_screen_text
@@ -20,9 +19,11 @@ import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.dcapi.DCAPICredentialQuerySelection
 import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
+import at.asitplus.wallet.lib.agent.HolderDCQLQueryMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
 import ui.composables.DCQLCredentialQuerySubmissionSelectionOption
@@ -90,10 +91,9 @@ fun PresentationBuilderGraphView(
         is UiStateSuccess -> {
             when (val queryMatchingResult = selectionProvider.value.queryMatchingResult) {
                 is DCQLMatchingResult -> {
-                    val selectableCredentialSubmissionCards = queryMatchingResult.toSelectableCredentialSubmissionCards(
-                        credentialFreshnessProviders = selectionProvider.value.credentialFreshnessProviders,
-                        trustListService = trustListService,
-                    )
+                    LaunchedEffect(queryMatchingResult) {
+                        queryMatchingResult.logNonMatchingCredentials()
+                    }
                     if (fixedCredentialSelection) {
                         val fixedSubmissionsResult = queryMatchingResult.toFixedDcApiSubmissions(
                             credentialQuerySelections = fixedCredentialQuerySelections,
@@ -137,6 +137,17 @@ fun PresentationBuilderGraphView(
                         val presentationRequest = remember(queryMatchingResult, relyingPartyValidation) {
                             queryMatchingResult.toPresentationBuilderRequest(relyingPartyValidation)
                         }
+                        val selectableCredentialSubmissionCards = remember(
+                            selectionProvider.value,
+                            trustListService,
+                        ) {
+                            queryMatchingResult.matchingResult.credentialQueryMatches
+                                .toSelectableCredentialSubmissionCards(
+                                    selectionProvider = selectionProvider.value,
+                                    trustListService = trustListService,
+                                )
+                                .mapKeys { it.key.string }
+                        }
                         DCQLPresentationBuilderGraphView(
                             title = title,
                             type = type,
@@ -146,43 +157,16 @@ fun PresentationBuilderGraphView(
                             presentationRequest = presentationRequest,
                             onError = onError,
                             onNavigateUp = onNavigateToPresentationStart,
-                            selectableCredentialSubmissionCards = selectableCredentialSubmissionCards.mapKeys {
-                                it.key.string
-                            },
+                            selectableCredentialSubmissionCards = selectableCredentialSubmissionCards,
                             onSubmit = { selection ->
-                                queryMatchingResult.matchingResult.checkSelection(selection).onFailure {
-                                    return@DCQLPresentationBuilderGraphView onError(it)
-                                }
-                                val submissions = selection.submissionIndices.mapKeys { (key, _) ->
-                                    DCQLCredentialQueryIdentifier(key)
-                                }.mapValues { (queryId, submissionIndices) ->
-                                    val matches =
-                                        selectionProvider.value.queryMatchingResult.matchingResult.dcqlQueryMatchingResult.credentialMatchingResults[queryId]
-                                            ?: return@DCQLPresentationBuilderGraphView onError(IllegalStateException("Failed to find submission options for unknown credential query identifier $queryId"))
-                                    submissionIndices.map {
-                                        val credentialMatchingResult = matches.getOrNull(it.toInt())?.getOrNull()
-                                            ?: return@DCQLPresentationBuilderGraphView onError(
-                                                IllegalStateException("Failed to find submission option index $it for credential query identifier $queryId")
-                                            )
-                                        val credential =
-                                            selectionProvider.value.queryMatchingResult.matchingResult.credentials.getOrNull(
-                                                it.toInt()
-                                            ) ?: return@DCQLPresentationBuilderGraphView onError(
-                                                IllegalStateException("Failed to find credential at index $it")
-                                            )
-                                        DCQLCredentialSubmissionOption(
-                                            credential = credential,
-                                            matchingResult = credentialMatchingResult,
-                                        )
-                                    }
-                                }
-
-                                onSubmit(DCQLCredentialSubmissions(submissions))
+                                queryMatchingResult.matchingResult.toSubmission(selection)
+                                    .onSuccess { onSubmit(DCQLCredentialSubmissions(it)) }
+                                    .onFailure(onError)
                             },
                             trustListService = trustListService,
                             relyingPartyValidation = relyingPartyValidation,
                             submissionError = { selection ->
-                                queryMatchingResult.matchingResult.checkSelection(selection).exceptionOrNull()
+                                queryMatchingResult.matchingResult.toSubmission(selection).exceptionOrNull()
                             },
                             showRelyingPartyOnFirstPage = showRelyingPartyOnSelection,
                         )
@@ -320,23 +304,21 @@ private fun <Credential : Any> DCQLMatchingResult<Credential>.toFirstSatisfiable
         }
 }
 
-private fun DCQLMatchingResult<SubjectCredentialStore.StoreEntry>.toSelectableCredentialSubmissionCards(
-    credentialFreshnessProviders: List<StateFlow<CredentialFreshnessValidationStateUiModel>>,
-    trustListService: TrustListService,
-): Map<DCQLCredentialQueryIdentifier, List<SelectableCredentialSubmissionCard>> {
-    val credentials = matchingResult.credentials.zip(credentialFreshnessProviders)
-    return matchingResult.dcqlQueryMatchingResult.credentialMatchingResults.mapValues {
-        it.value.zip(credentials) { matchingResult, (credential, freshnessState) ->
-            dcqlCredentialSubmissionCard(
-                credential = credential,
-                matchingResult = matchingResult,
-                freshnessState = freshnessState,
-                trustListService = trustListService,
-            )
+/**
+ * Logs why stored credentials do not match each credential query, as the selection only shows the matching ones, see
+ * [HolderDCQLQueryMatchingResult.credentialQueryMatches].
+ */
+private fun DCQLMatchingResult<SubjectCredentialStore.StoreEntry>.logNonMatchingCredentials() {
+    matchingResult.dcqlQueryMatchingResult.credentialMatchingResults.forEach { (queryId, results) ->
+        results.forEachIndexed { index, result ->
+            result.exceptionOrNull()?.let {
+                Napier.d("Credential at $index does not match credential query $queryId: ${it.message}")
+            }
         }
     }
 }
 
+/** Cards of the credentials matching each credential query, see [HolderDCQLQueryMatchingResult.credentialQueryMatches]. */
 private fun Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>>>.toSelectableCredentialSubmissionCards(
     selectionProvider: CredentialSelectionProvider<SubjectCredentialStore.StoreEntry>,
     trustListService: TrustListService,
@@ -353,8 +335,7 @@ private fun Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOpti
                     "Failed to find freshness provider for credential query identifier $queryId"
                 )
             dcqlCredentialSubmissionCard(
-                credential = submission.credential,
-                matchingResult = KmmResult.success(submission.matchingResult),
+                option = submission,
                 freshnessState = freshnessState,
                 trustListService = trustListService,
             )
@@ -363,8 +344,7 @@ private fun Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOpti
 }
 
 private fun dcqlCredentialSubmissionCard(
-    credential: SubjectCredentialStore.StoreEntry,
-    matchingResult: KmmResult<DCQLCredentialQueryMatchingResult>,
+    option: DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
     trustListService: TrustListService,
 ) = object : SelectableCredentialSubmissionCard {
@@ -380,8 +360,7 @@ private fun dcqlCredentialSubmissionCard(
             allowMultiSelection = allowMultiSelection,
             isSelected = isSelected,
             onToggleSelection = onToggleSelection,
-            credential = credential,
-            matchingResult = matchingResult,
+            option = option,
             freshnessState = freshnessState,
             trustListService = trustListService,
             onLoadingChanged = onLoadingChanged,
@@ -390,5 +369,4 @@ private fun dcqlCredentialSubmissionCard(
     }
 
     override val credentialFreshnessSummary = freshnessState
-    override val matchingException = matchingResult.exceptionOrNull()
 }

@@ -3,6 +3,7 @@ package ui.presentation
 import at.asitplus.KmmResult
 import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.UseCase
+import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLQuery
 import at.asitplus.openid.dcql.DCQLQueryMatchingResult
@@ -67,6 +68,45 @@ class PresentationBuilderRequestTest {
         assertEquals(setOf("pid"), request.satisfiableQueries)
         assertTrue(request.queries.getValue("pid").allowsMultiple)
         assertFalse(request.queries.getValue("mdl").allowsMultiple)
+    }
+
+    /** The selection shows only the credentials that match a credential query, and chooses by their position. */
+    @Test
+    fun submitsTheChosenMatchingCredentialOfADcqlQuery() {
+        val query = Json.decodeFromString<DCQLQuery>(
+            """
+            {
+              "credentials": [
+                { "id": "pid", "format": "dc+sd-jwt", "meta": { "vct_values": ["urn:eudi:pid:1"] } },
+                { "id": "mdl", "format": "mso_mdoc", "meta": { "doctype_value": "org.iso.18013.5.1.mDL" } }
+              ],
+              "credential_sets": [ { "options": [ ["pid"] ] }, { "options": [ ["mdl"] ], "required": false } ]
+            }
+            """.trimIndent()
+        )
+        val noMatch = KmmResult.failure<DCQLCredentialQueryMatchingResult>(IllegalArgumentException("No match"))
+        val match = KmmResult.success<DCQLCredentialQueryMatchingResult>(
+            DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult
+        )
+        val matching = HolderDCQLQueryMatchingResult(
+            dcqlQueryMatchingResult = DCQLQueryMatchingResult(
+                mapOf(
+                    DCQLCredentialQueryIdentifier("pid") to listOf(noMatch, match, match),
+                    DCQLCredentialQueryIdentifier("mdl") to listOf(match, noMatch, noMatch),
+                )
+            ),
+            credentials = listOf("mdl", "first pid", "second pid"),
+            dcqlQuery = query,
+        )
+
+        val submission = matching.toSubmission(
+            selection(mapOf("pid" to setOf(1u), "mdl" to emptySet()), options = mapOf(1u to null))
+        ).getOrThrow()
+
+        assertEquals(setOf(DCQLCredentialQueryIdentifier("pid")), submission.keys)
+        assertEquals(listOf("second pid"), submission.getValue(DCQLCredentialQueryIdentifier("pid")).map { it.credential })
+        assertTrue(matching.toSubmission(selection(mapOf("pid" to setOf(2u)), options = mapOf(1u to null))).isFailure)
+        assertTrue(matching.toSubmission(selection(mapOf("unknown" to setOf(0u)))).isFailure)
     }
 
     @Test

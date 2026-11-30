@@ -20,7 +20,6 @@ fun ColumnScope.CredentialSelectionCardHeader(
     credential: ResolvedCredential,
     modifier: Modifier = Modifier,
     allowMultiSelection: Boolean,
-    matchingException: Throwable?,
 ) {
     PersonAttributeDetailCardHeading(
         icon = {
@@ -35,9 +34,7 @@ fun ColumnScope.CredentialSelectionCardHeader(
         actionButtons = {
             when (val it = credentialFreshnessValidationState) {
                 CredentialFreshnessValidationStateUiModel.Loading -> CircularProgressIndicator()
-                is CredentialFreshnessValidationStateUiModel.Done -> if (matchingException == null) {
-                    MainCredentialIssue(it.credentialFreshnessSummary)
-                }
+                is CredentialFreshnessValidationStateUiModel.Done -> MainCredentialIssue(it.credentialFreshnessSummary)
             }
         }
     )

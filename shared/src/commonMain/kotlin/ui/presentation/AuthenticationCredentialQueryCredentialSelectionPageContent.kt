@@ -64,7 +64,7 @@ fun AuthenticationCredentialQueryCredentialSelectionPageContent(
                 },
                 credentialAllowedAttributes = credentialQueryUiModel.requestedAttributesLocalized?.allowedAttributes,
                 zkMode = credentialQueryUiModel.zkMode,
-                colors = if (selectableCredentialSubmissionCards.all { it.matchingException != null }) {
+                colors = if (selectableCredentialSubmissionCards.isEmpty()) {
                     CardDefaults.elevatedCardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -78,7 +78,7 @@ fun AuthenticationCredentialQueryCredentialSelectionPageContent(
             )
             if (selectableCredentialSubmissionCards.isNotEmpty()) {
                 Text(stringResource(Res.string.info_text_available_credentials))
-                val sortedValidTimelyFirstThenUntimelyThenMatchingExceptions =
+                val sortedValidTimelyFirstThenUntimely =
                     selectableCredentialSubmissionCards.withIndex().sortedBy {
                         when (val uiState = it.value.credentialFreshnessSummary.value) {
                             is CredentialFreshnessValidationStateUiModel.Done ->
@@ -86,18 +86,14 @@ fun AuthenticationCredentialQueryCredentialSelectionPageContent(
 
                             CredentialFreshnessValidationStateUiModel.Loading -> 1
                         }
-                    }.sortedBy {
-                        if (it.value.matchingException == null) 0 else 1
                     }
-                sortedValidTimelyFirstThenUntimelyThenMatchingExceptions.forEach { (index, credentialCard) ->
+                sortedValidTimelyFirstThenUntimely.forEach { (index, credentialCard) ->
                     credentialCard(
                         isSelected = isCredentialOptionAtIndexSelected(index.toUInt()),
                         allowMultiSelection = allowMultiSelection,
                         onToggleSelection = {
                             onToggleCredentialOptionSelectedAtIndex(index.toUInt())
-                        }.takeIf {
-                            credentialCard.matchingException == null
-                        }
+                        },
                     )
                 }
             } else {
