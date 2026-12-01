@@ -34,7 +34,7 @@ core-splashscreen = "1.2.0"
 androidx-browser = "1.10.0"
 
 authcheckkit = "1.0.0-alpha01"
-warden-supreme = "1.0.0-RC11"
+warden-supreme = "1.0.4"
 
 
 # Test if DC API verification and issuing are still working after upgrading the following libraries:
