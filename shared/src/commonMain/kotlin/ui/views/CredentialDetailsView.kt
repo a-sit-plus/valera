@@ -91,11 +91,7 @@ fun CredentialDetailsView(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxSize(0.5f),
-            )
+            CircularProgressIndicator()
         }
     }
 }

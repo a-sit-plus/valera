@@ -26,6 +26,7 @@
  * Build: Update to Compose Multiplatform 1.12.2, Material 3 1.12.0-alpha03, Navigation 2.10.0, Lifecycle 2.11.0, Navigation Event 1.1.0, and QRose 1.3.1, and compile Android against API 37, which they require; on iOS, Compose now renders in parallel by default
  * Build: Update to Android Gradle Plugin 9.5.3, AppCompat 1.8.0, Core KTX 1.19.1, CameraX 1.7.0, DataStore 1.3.0, and atomicfu 0.33.0
  * Update to Warden Supreme 1.0.4
+ * Loading screens: Show Material's default loading indicator, instead of one half as wide as the screen whose circle orbited the middle of the screen and whose track turned with its arc
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0

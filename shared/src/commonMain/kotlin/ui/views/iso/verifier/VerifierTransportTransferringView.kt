@@ -88,10 +88,7 @@ fun VerifierTransportTransferringView(
                         ),
                         style = MaterialTheme.typography.bodyLarge
                     )
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.secondary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
+                    CircularProgressIndicator()
                     CancelButton(onClick = onCancel)
                 }
             }
