@@ -22,6 +22,7 @@
  * DC API: On Android, offer only the ISO mdoc documents in the system picker that satisfy exactly one document set of each use case presented and at least one use case, as the wallet requires (ISO/IEC DIS 18013-5:2026), instead of also offering selections that the wallet then rejects, and offer a document requested by several chosen use cases once
  * DC API: On Android, let the user present one or all of the matching credentials for a DCQL credential query with `multiple` and an ISO mdoc document request with `uniqueDocSetRequired` false in the system picker, instead of requiring all of them
  * DC API: On Android, read `uniqueDocSetRequired` and `zkRequest` of an ISO mdoc document request in the system picker also for a device request of version 1.0, i.e. without use cases or `readerAuthAll`, as VC-K requests them, instead of ignoring them there, which offered only one credential for a document request that allows several
+ * Build: Update to Kotlin 2.4.21, TestBalloon 1.1.0, and the 20260918 conventions plugin
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0
