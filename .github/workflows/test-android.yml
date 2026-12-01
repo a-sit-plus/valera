@@ -38,7 +38,7 @@ jobs:
           CI: true
 
       - name: Run Android tests
-        run: ./gradlew -Dkotlin.build.report.json.directory="$PWD/metrics" pixel2api35AndroidDeviceTest
+        run: ./gradlew -Dkotlin.build.report.json.directory="$PWD/metrics" pixel2api37AndroidDeviceTest
         env:
           CI: true
 

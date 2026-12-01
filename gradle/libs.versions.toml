@@ -35,6 +35,9 @@ androidx-browser = "1.10.0"
 
 authcheckkit = "1.0.0-alpha01"
 warden-supreme = "1.0.4"
+# Android 17 (API 37) removed InputManager.getInstance(), which Espresso before 3.6 reflects on, and replaced the
+# MessageQueue implementation, which requires Espresso 3.7.0 or newer
+androidx-test-espresso = "3.7.0"
 
 
 # Test if DC API verification and issuing are still working after upgrading the following libraries:
@@ -50,6 +53,7 @@ androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", versi
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camera-camera2" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camera-camera2" }
 androidx-browser = { module = "androidx.browser:browser", version.ref = "androidx-browser" }
+androidx-test-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "androidx-test-espresso" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref="androidx-credentials" }
 androidx-credentials-registry-provider = { module = "androidx.credentials.registry:registry-provider", version.ref = "androidx-credentials-registry-provider" }

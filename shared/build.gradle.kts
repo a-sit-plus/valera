@@ -56,9 +56,9 @@ kotlin {
             instrumentationRunnerArguments["timeout_msec"] = "2400000"
             managedDevices {
                 localDevices {
-                    create("pixel2api35") {
+                    create("pixel2api37") {
                         device = "Pixel 2"
-                        apiLevel = 35
+                        sdkVersion = 37
                         systemImageSource = "aosp-atd"
                     }
                 }
@@ -157,6 +157,7 @@ kotlin {
             implementation(kotlin("test-junit"))
             implementation("androidx.compose.ui:ui-test-junit4")
             implementation("androidx.compose.ui:ui-test-manifest")
+            implementation(libs.androidx.test.espresso.core)
         }
 
         // Guarded like the target declarations above: the `iosMain` accessor creates the source set
