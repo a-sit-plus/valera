@@ -27,13 +27,6 @@ configurations.configureEach {
 val disableAppleTargets by envExtra
 val iosLinkerOpts = listOf("-lsqlite3")
 
-// Kotlin/Native 2.4.10 miscompiles some type checks in its OptimizeCasts phase: an `as?` or `is` check of an interface
-// placed after an inlined loop with an early return (e.g. `firstNotNullOfOrNull { … } ?: (this as? I)`) is dropped, so
-// the cast always succeeds and the following interface call dispatches into an unrelated method (segfault in
-// MetadataCredentialRenderingTest). The phase runs when linking a binary, over all code including VC-K and Signum.
-// Remove once a Kotlin release fixes it.
-val iosBinaryCompilerArgs = listOf("-Xdisable-phases=OptimizeCasts")
-
 kotlin {
     jvmToolchain(17)
 
@@ -75,12 +68,10 @@ kotlin {
 
     if ("true" != disableAppleTargets) {
         iosArm64().binaries.all {
-            freeCompilerArgs += iosBinaryCompilerArgs
             linkerOpts(*iosLinkerOpts.toTypedArray())
         }
 
         iosSimulatorArm64().binaries.all {
-            freeCompilerArgs += iosBinaryCompilerArgs
             linkerOpts(
                 "-lsqlite3",
                 "-rpath",
