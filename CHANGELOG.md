@@ -23,6 +23,8 @@
  * DC API: On Android, let the user present one or all of the matching credentials for a DCQL credential query with `multiple` and an ISO mdoc document request with `uniqueDocSetRequired` false in the system picker, instead of requiring all of them
  * DC API: On Android, read `uniqueDocSetRequired` and `zkRequest` of an ISO mdoc document request in the system picker also for a device request of version 1.0, i.e. without use cases or `readerAuthAll`, as VC-K requests them, instead of ignoring them there, which offered only one credential for a document request that allows several
  * Build: Update to Kotlin 2.4.21, TestBalloon 1.1.0, and the 20260918 conventions plugin
+ * Build: Update to Compose Multiplatform 1.12.2, Material 3 1.12.0-alpha03, Navigation 2.10.0, Lifecycle 2.11.0, Navigation Event 1.1.0, and QRose 1.3.1, and compile Android against API 37, which they require; on iOS, Compose now renders in parallel by default
+ * Build: Update to Android Gradle Plugin 9.5.3, AppCompat 1.8.0, Core KTX 1.19.1, CameraX 1.7.0, DataStore 1.3.0, and atomicfu 0.33.0
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0
