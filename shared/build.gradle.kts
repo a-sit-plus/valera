@@ -146,7 +146,15 @@ kotlin {
             implementation(libs.app.update)
         }
 
+        // The Kotlin Gradle plugin infers which JVM variant of kotlin-test provides `kotlin.test.Test` from the test
+        // tasks, which with the AGP 9.5 Android KMP library plugin depends on which tasks a build configures: building
+        // a test compilation alongside other tasks left out kotlin-test-junit, so `kotlin.test.Test` was unresolved.
+        getByName("androidHostTest").dependencies {
+            implementation(kotlin("test-junit"))
+        }
+
         getByName("androidDeviceTest").dependencies {
+            implementation(kotlin("test-junit"))
             implementation("androidx.compose.ui:ui-test-junit4")
             implementation("androidx.compose.ui:ui-test-manifest")
         }
