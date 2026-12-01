@@ -62,3 +62,14 @@ jobs:
           list-suites: failed
           list-tests: failed
           use-actions-summary: true
+      # The JUnit XML holds the stdout of each test, e.g. the Napier log of the end-to-end UI test, which neither the
+      # Gradle output nor the test report above show
+      - name: Upload test results (KMP on iOS)
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-test-results
+          path: |
+            shared/build/test-results/iosSimulatorArm64Test/
+            shared/build/reports/tests/iosSimulatorArm64Test/
+          if-no-files-found: ignore
