@@ -109,6 +109,12 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
+/**
+ * How long to wait for steps that issue, decode, or validate credentials, or exchange a presentation. A freshly
+ * booted emulator still busy with post-boot work needed more than 10 seconds to show a stored credential.
+ */
+private const val SLOW_STEP_TIMEOUT_MILLIS = 30_000L
+
 @OptIn(ExperimentalUuidApi::class, ExperimentalTestApi::class)
 @ExperimentalMaterial3Api
 fun ComposeUiTest.endToEndTest() {
@@ -251,15 +257,15 @@ private fun ComposeUiTest.runEndToEndTest() {
         }
     }
 
-    waitUntil(timeoutMillis = 10000) { credentialIssued.isCompleted }
+    waitUntil(timeoutMillis = SLOW_STEP_TIMEOUT_MILLIS) { credentialIssued.isCompleted }
     runBlocking { credentialIssued.await() }
 
     waitUntilExactlyOneExists(hasText(startText))
     onNodeWithText(startText).performClick()
     onNodeWithText(continueText).performClick()
-    waitUntilDoesNotExist(hasText(continueText), 10000)
+    waitUntilDoesNotExist(hasText(continueText), SLOW_STEP_TIMEOUT_MILLIS)
 
-    waitUntilExactlyOneExists(hasContentDescription(portraitText), 10000)
+    waitUntilExactlyOneExists(hasContentDescription(portraitText), SLOW_STEP_TIMEOUT_MILLIS)
     onNodeWithContentDescription(portraitText).assertHeightIsAtLeast(1.dp)
     onNodeWithText("XXXÉliás XXXTörőcsik").assertExists()
     onNodeWithText("11.10.1965").assertExists()
@@ -269,7 +275,7 @@ private fun ComposeUiTest.runEndToEndTest() {
         intentState.appLink.value = localPresentationRequest.url
     }
 
-    waitUntilExactlyOneExists(hasText(continueText), 10000)
+    waitUntilExactlyOneExists(hasText(continueText), SLOW_STEP_TIMEOUT_MILLIS)
     onNodeWithText(continueText).performClick()
 
     waitUntilExactlyOneExists(hasText("XXXÉliás XXXTörőcsik"), 5000)
@@ -279,15 +285,15 @@ private fun ComposeUiTest.runEndToEndTest() {
     onNodeWithText(continueText).performClick()
 
     waitUntilExactlyOneExists(hasText(sendDataPromptText), 5000)
-    waitUntilExactlyOneExists(hasText(submitText) and isEnabled(), 10000)
+    waitUntilExactlyOneExists(hasText(submitText) and isEnabled(), SLOW_STEP_TIMEOUT_MILLIS)
     onNodeWithText(submitText).performClick()
 
-    waitUntilExactlyOneExists(hasText(authenticationSuccessText), 10000)
+    waitUntilExactlyOneExists(hasText(authenticationSuccessText), SLOW_STEP_TIMEOUT_MILLIS)
     onNodeWithText(openUrlText).performClick()
 
     val validationResult = runBlocking {
         localPresentationRequest.verifier.validateAuthnResponse(
-            withTimeout(10000.milliseconds) { redirectUrl.await() }
+            withTimeout(SLOW_STEP_TIMEOUT_MILLIS.milliseconds) { redirectUrl.await() }
         ).getOrThrow()
     }
     val presentationValidations = assertIs<AuthnResponseResult.Success>(validationResult)
