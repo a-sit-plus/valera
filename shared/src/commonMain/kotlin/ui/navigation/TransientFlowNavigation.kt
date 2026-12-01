@@ -4,7 +4,10 @@ import ErrorHandlingOverrideException
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +38,7 @@ import at.asitplus.wallet.app.common.LoadingMessageKey
 import at.asitplus.wallet.app.common.SnackbarService
 import at.asitplus.wallet.app.common.WalletMain
 import at.asitplus.wallet.app.common.domain.platform.UrlOpener
+import at.asitplus.wallet.app.common.isAppExtension
 import at.asitplus.wallet.app.common.presentation.LocalPresentmentSessionCoordinator
 import at.asitplus.wallet.app.common.presentation.NfcDispatchSuppressionMode
 import at.asitplus.wallet.app.common.presentation.NfcTransferState
@@ -206,6 +210,16 @@ fun TransientFlowNavigation(
     }
 }
 
+/**
+ * Insets the iOS Identity Document Provider extension leaves to the system.
+ *
+ * The system draws its own header above the extension's view, so nothing overlaps the top of our content. Since
+ * Compose Multiplatform 1.11, iOS 26 safe-area insets are corner-adapted, which reserves space below the rounded
+ * corners of the extension's window as if controls sat there, leaving a large empty gap above the content.
+ */
+private val extensionIgnoredInsets: WindowInsets
+    @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+
 @ExperimentalMaterial3Api
 @Composable
 private fun TransientFlowNavHost(
@@ -224,7 +238,9 @@ private fun TransientFlowNavHost(
         startDestination = startDestination,
         enterTransition = { EnterTransition.None },
         exitTransition = { ExitTransition.None },
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+        modifier = Modifier.fillMaxSize()
+            .then(if (isAppExtension()) Modifier.consumeWindowInsets(extensionIgnoredInsets) else Modifier)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
 
         // Continuing navigates on through IOS_DC_API_CALL in appLink, set by registerDcapiInvocation; navigating from

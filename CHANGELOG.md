@@ -25,6 +25,7 @@
  * Build: Update to Kotlin 2.4.21, TestBalloon 1.1.0, and the 20260918 conventions plugin
  * Build: Update to Compose Multiplatform 1.12.2, Material 3 1.12.0-alpha03, Navigation 2.10.0, Lifecycle 2.11.0, Navigation Event 1.1.0, and QRose 1.3.1, and compile Android against API 37, which they require; on iOS, Compose now renders in parallel by default
  * Build: Update to Android Gradle Plugin 9.5.3, AppCompat 1.8.0, Core KTX 1.19.1, CameraX 1.7.0, DataStore 1.3.0, and atomicfu 0.33.0
+ * DC API: On iOS 26, start the content of the Identity Document Provider extension right below the system's header, instead of below a large empty gap that Compose Multiplatform 1.12 reserves for the rounded corners of the extension's window
  * Update to Warden Supreme 1.0.4
  * Loading screens: Show Material's default loading indicator, instead of one half as wide as the screen whose circle orbited the middle of the screen and whose track turned with its arc
 
