@@ -65,8 +65,6 @@
     <string name="button_label_back">Back</string>
     <string name="button_label_attestation_config">Attestation configuration</string>
 
-    <string name="attribute_friendly_name_data_recipient_name">Name</string>
-    <string name="attribute_friendly_name_data_recipient_location">Location</string>
 
     <string name="credential_representation_format_label_plain_jwt">Plain JWT</string>
     <string name="credential_representation_format_label_sd_jwt">SD-JWT</string>

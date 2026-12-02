@@ -35,7 +35,6 @@ fun DCAPIPresentationGraphView(
         return onError(it)
     }
 
-    val spName = dcApiRequest.callingPackageName
     val spLocation = dcApiRequest.callingOrigin
 
     val matchingResult by viewModel.selectionProvider.collectAsState()
@@ -65,7 +64,8 @@ fun DCAPIPresentationGraphView(
     PresentationGraphView(
         koinScope = koinScope,
         serviceProviderLogo = null,
-        serviceProviderNameLocalized = spName,
+        // The calling app, e.g. a browser, is no name of the relying party, see PresentationType.callingApp
+        serviceProviderNameLocalized = null,
         serviceProviderLocationLocalized = spLocation,
         onNavigateUp = onNavigateUp,
         onError = onError,

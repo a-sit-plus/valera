@@ -24,6 +24,17 @@ sealed interface PresentationType {
     val isRelyingPartyTrustPreliminary: Boolean
         get() = false
 
+    /**
+     * Whether the location of the relying party is the origin of a request over the Digital Credentials API, which
+     * identifies the relying party as a whole, rather than e.g. a client identifier, which names a host at most.
+     */
+    val locatesByOrigin: Boolean
+        get() = false
+
+    /** The app that passed on the request, e.g. a browser over the DC API, `null` if there is none or it is unknown. */
+    val callingApp: String?
+        get() = null
+
     /** The trust of the relying party, by the Lists of Trusted Entities. */
     fun observeRelyingPartyTrust(trustListService: TrustListService): Flow<TrustState>
 
@@ -38,6 +49,8 @@ sealed interface PresentationType {
     /** To a relying party online that sent [request], over OpenID4VP or the Digital Credentials API. */
     data class Remote(val request: RequestParametersFrom<*>) : PresentationType {
         override val authenticatesAtRelyingParty get() = true
+        override val locatesByOrigin get() = request is RequestParametersFrom.DcApiRequest
+        override val callingApp get() = (request as? RequestParametersFrom.DcApiRequest)?.callingPackageName
 
         override fun observeRelyingPartyTrust(trustListService: TrustListService) =
             trustListService.observeTrustStateForRelyingParty(flowOf(request))
@@ -55,6 +68,7 @@ sealed interface PresentationType {
         override val authenticatesAtRelyingParty get() = !origin.isNullOrBlank()
         override val showsZkMode get() = false
         override val isRelyingPartyTrustPreliminary get() = true
+        override val locatesByOrigin get() = true
 
         override fun observeRelyingPartyTrust(trustListService: TrustListService) =
             readerCertificateChain?.let { trustListService.observeTrustStateForCertChain(flowOf(it)) }
