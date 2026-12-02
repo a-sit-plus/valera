@@ -133,10 +133,11 @@ fun PresentationFinalizationPageContent(
             modifier = Modifier.padding(it).fillMaxSize(),
         ) {
             val title = stringResource(Res.string.heading_label_presentation_review)
-            ScreenHeading(title, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+            ScreenHeading(title, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp))
 
             Column(
-                modifier = Modifier.verticalScroll(state = rememberScrollState()).padding(16.dp),
+                modifier = Modifier.verticalScroll(state = rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 DataRecipientDetails(
                     type = type,

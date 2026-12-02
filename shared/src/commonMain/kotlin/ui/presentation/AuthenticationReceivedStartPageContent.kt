@@ -73,7 +73,7 @@ fun AuthenticationReceivedStartPageContent(
         Box(modifier = Modifier.padding(it)) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(32.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // The top bar already says whether the user authenticates or shows data
                 ScreenHeading(stringResource(Res.string.heading_label_presentation_request))
