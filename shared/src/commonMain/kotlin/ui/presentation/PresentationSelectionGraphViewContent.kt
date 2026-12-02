@@ -66,7 +66,6 @@ fun PresentationSelectionGraphViewContent(
 ) {
     val credentialSetQueries = presentationRequest.credentialSets
     val satisfiableCredentialQueries = presentationRequest.satisfiableQueries
-    val progressStart = 1
     val progressCredentialSetQueries = credentialSetQueries.count {
         it.options.any {
             it.all {
@@ -74,14 +73,10 @@ fun PresentationSelectionGraphViewContent(
             }
         }
     }
-    val totalRequiredCredentialSetQueries = credentialSetQueries.size
-    val currentProgress = progressStart + progressCredentialSetQueries
-    val stepsToBeDone =
-        progressStart + totalRequiredCredentialSetQueries + 1 // one step for final submission or selecting optionals
 
-    LinearProgressIndicator(
-        progress = { currentProgress.toFloat() / stepsToBeDone },
-        modifier = Modifier.fillMaxWidth(),
+    PresentationProgressIndicator(
+        completedSteps = 1 + progressCredentialSetQueries, // the start page is done, shown or not
+        credentialSetCount = credentialSetQueries.size,
     )
 
     val requiredCredentialQueries = credentialSetQueries.mapIndexedNotNull { index, it ->
@@ -290,5 +285,18 @@ fun PresentationSelectionGraphViewContent(
         onError = errorAction,
         onAbort = onNavigateUp,
         onSubmit = { onSubmit(confirmedSelection) },
+    )
+}
+
+/**
+ * How far the user is in a presentation, the same on every page: of the start page, a page for each of the
+ * [credentialSetCount] sets of the request, and the final page, [completedSteps] are done.
+ */
+@Composable
+fun PresentationProgressIndicator(completedSteps: Int, credentialSetCount: Int) {
+    val steps = 1 + credentialSetCount + 1 // one step for final submission or selecting optionals
+    LinearProgressIndicator(
+        progress = { completedSteps.toFloat() / steps },
+        modifier = Modifier.fillMaxWidth(),
     )
 }

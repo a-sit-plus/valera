@@ -1,7 +1,6 @@
 package ui.presentation
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -70,9 +70,22 @@ fun AuthenticationReceivedStartPageContent(
             )
         }
     ) {
-        Box(modifier = Modifier.padding(it)) {
+        Column(modifier = Modifier.padding(it)) {
+            // The progress of the following pages, of which none is done yet
+            val credentialSetCount = remember(vm.presentationRequest) {
+                when (val request = vm.presentationRequest) {
+                    is CredentialPresentationRequest.DCQLRequest ->
+                        request.dcqlQuery.toPresentationBuilderCredentialSets().size
+
+                    is CredentialPresentationRequest.IsoDeviceRetrieval ->
+                        request.deviceRequest.toPresentationBuilderCredentialSets().size
+
+                    null -> 0
+                }
+            }
+            PresentationProgressIndicator(completedSteps = 0, credentialSetCount = credentialSetCount)
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // The top bar already says whether the user authenticates or shows data

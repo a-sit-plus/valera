@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.BottomAppBarDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -92,6 +93,11 @@ fun AuthenticationSuccessView(
             modifier = Modifier.padding(it).fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
+            // The progress bar of the presentation pages, completed
+            LinearProgressIndicator(
+                progress = { 1f },
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+            )
             Text(
                 stringResource(Res.string.info_text_authentication_success),
                 style = MaterialTheme.typography.bodyMedium,
