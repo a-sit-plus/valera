@@ -33,7 +33,6 @@ import ui.composables.BigErrorText
 import ui.composables.PresentationRequestLoadingIndicator
 import ui.composables.ScreenHeading
 import ui.composables.TrustState
-import ui.composables.ZkModeBadgeAboveCard
 
 @Composable
 fun PresentationSelectionFinalizationPageContent(
@@ -82,7 +81,6 @@ fun PresentationSelectionFinalizationPageContent(
         }
         cardsWithZkMode.forEach { (card, zkMode) ->
             Spacer(modifier = Modifier.height(8.dp))
-            ZkModeBadgeAboveCard(zkMode)
             // TODO: good enough or should we have separate cards for final submissions?
             //  - if these cards should be reused, then allowMultiSelection shouldn't be relevant with (isSelected, onToggleSelection) = (true, null)
             //  - Cards should therefore implicitly handle the case (true, *, null) to show the card without any selection specific semantics UI
@@ -95,6 +93,7 @@ fun PresentationSelectionFinalizationPageContent(
                     hasLoadingError = true
                     onError(it)
                 },
+                zkMode = zkMode,
             )
         }
     }

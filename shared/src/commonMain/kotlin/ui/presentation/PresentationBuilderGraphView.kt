@@ -22,6 +22,7 @@ import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.unexpected_screen_text
 import at.asitplus.wallet.app.common.LoadingMessageKey
 import at.asitplus.wallet.app.common.TrustListService
+import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.dcapi.DCAPICredentialQuerySelection
 import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
@@ -452,6 +453,7 @@ private fun dcqlCredentialSubmissionCard(
         onToggleSelection: (() -> Unit)?,
         onLoadingChanged: (Boolean) -> Unit,
         onError: (Throwable) -> Unit,
+        zkMode: ZkMode,
     ) {
         DCQLCredentialQuerySubmissionSelectionOption(
             allowMultiSelection = allowMultiSelection,
@@ -462,6 +464,7 @@ private fun dcqlCredentialSubmissionCard(
             trustListService = trustListService,
             onLoadingChanged = onLoadingChanged,
             onError = onError,
+            zkMode = zkMode,
         )
     }
 

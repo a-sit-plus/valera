@@ -23,6 +23,7 @@ import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
+import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
 import at.asitplus.wallet.app.common.thirdParty.kotlinx.serialization.json.leafClaims
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
@@ -61,6 +62,8 @@ fun DCQLCredentialQuerySubmissionSelectionOption(
     trustListService: TrustListService,
     onLoadingChanged: (Boolean) -> Unit = {},
     onError: (Throwable) -> Unit = {},
+    /** How the verifier asks for the credential, shown in the card unless [ZkMode.UNKNOWN]. */
+    zkMode: ZkMode = ZkMode.UNKNOWN,
 ) = CredentialSubmissionSelectionOption(
     isSelected = isSelected,
     onToggleSelection = onToggleSelection,
@@ -77,6 +80,7 @@ fun DCQLCredentialQuerySubmissionSelectionOption(
     trustListService = trustListService,
     onLoadingChanged = onLoadingChanged,
     onError = onError,
+    zkMode = zkMode,
 )
 
 /** An ISO mdoc for a document request, showing the data elements of [option] it discloses. */
@@ -92,6 +96,8 @@ fun IsoDocRequestSubmissionSelectionOption(
     trustListService: TrustListService,
     onLoadingChanged: (Boolean) -> Unit = {},
     onError: (Throwable) -> Unit = {},
+    /** How the verifier asks for the credential, shown in the card unless [ZkMode.UNKNOWN]. */
+    zkMode: ZkMode = ZkMode.UNKNOWN,
 ) = CredentialSubmissionSelectionOption(
     isSelected = isSelected,
     onToggleSelection = onToggleSelection,
@@ -112,6 +118,7 @@ fun IsoDocRequestSubmissionSelectionOption(
     trustListService = trustListService,
     onLoadingChanged = onLoadingChanged,
     onError = onError,
+    zkMode = zkMode,
 )
 
 /**
@@ -132,6 +139,7 @@ private fun CredentialSubmissionSelectionOption(
     trustListService: TrustListService,
     onLoadingChanged: (Boolean) -> Unit,
     onError: (Throwable) -> Unit,
+    zkMode: ZkMode,
 ) {
     val credentialFreshnessValidationState by freshnessState.collectAsState()
     val previewState by produceState<CredentialPreviewState>(
@@ -196,6 +204,7 @@ private fun CredentialSubmissionSelectionOption(
             trustState = trustState,
             modifier = Modifier.padding(vertical = 12.dp)
         )
+        ZkModeBanner(zkMode, Modifier.padding(bottom = 12.dp))
 
         CredentialSummaryCardContent(preview.credentialAdapter)
         HorizontalDivider(modifier = Modifier.fillMaxWidth())

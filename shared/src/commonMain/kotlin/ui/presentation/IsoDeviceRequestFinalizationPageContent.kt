@@ -16,6 +16,7 @@ import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.app.common.TrustListService
+import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.catchingUnlessCancelled
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
@@ -29,7 +30,7 @@ import org.koin.compose.koinInject
 import ui.composables.DisclosedAttribute
 import ui.composables.TrustState
 import ui.composables.TrustStatusBanner
-import ui.composables.ZkModeBadgeAboveCard
+import ui.composables.ZkModeBanner
 import ui.composables.credentials.CredentialSelectionCardHeader
 import ui.composables.credentials.CredentialSelectionCardLayout
 import ui.composables.credentials.CredentialSummaryCardContent
@@ -67,13 +68,11 @@ fun IsoDeviceRequestFinalizationPageContent(
         submissions.entries.sortedBy { it.key.index }.forEach { (docRequestId, options) ->
             options.forEach { disclosure ->
                 Spacer(Modifier.height(8.dp))
-                ZkModeBadgeAboveCard(
-                    matchingResult.presentationRequest.deviceRequest.docRequests[docRequestId.index].zkMode()
-                )
                 IsoSubmissionSummaryCard(
                     disclosure,
                     requireNotNull(freshnessByCredential[disclosure.credential]),
                     trustListService,
+                    matchingResult.presentationRequest.deviceRequest.docRequests[docRequestId.index].zkMode(),
                 )
             }
         }
@@ -85,6 +84,7 @@ private fun IsoSubmissionSummaryCard(
     disclosure: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessProvider: StateFlow<CredentialFreshnessValidationStateUiModel>,
     trustListService: TrustListService,
+    zkMode: ZkMode,
     decodeToBitmap: ImageDecoder = koinInject(),
 ) {
     val freshness by freshnessProvider.collectAsState()
@@ -117,6 +117,7 @@ private fun IsoSubmissionSummaryCard(
             allowMultiSelection = false,
         )
         TrustStatusBanner(trustState, Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        ZkModeBanner(zkMode, Modifier.padding(bottom = 12.dp))
         CredentialSummaryCardContent(displayCredential) { decodeToBitmap(it) }
         HorizontalDivider(Modifier.fillMaxWidth())
         Column(Modifier.padding(8.dp).fillMaxWidth()) {

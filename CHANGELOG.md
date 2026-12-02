@@ -29,6 +29,7 @@
  * DC API: On iOS 26, start the content of the Identity Document Provider extension right below the system's header, instead of below a large empty gap that Compose Multiplatform 1.12 reserves for the rounded corners of the extension's window
  * Update to Warden Supreme 1.0.4
  * Loading screens: Show Material's default loading indicator, instead of one half as wide as the screen whose circle orbited the middle of the screen and whose track turned with its arc
+ * Presentation: On the final page, highlight inside each credential's card that it is proven with zero knowledge (if possible), instead of a “Plain”/“Try ZK”/“Enforce ZK” badge above the card; a plain mdoc is no longer marked there
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0

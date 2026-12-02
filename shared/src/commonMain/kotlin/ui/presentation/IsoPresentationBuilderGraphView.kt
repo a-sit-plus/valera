@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import at.asitplus.iso.DocRequestSubmissionOption
 import at.asitplus.wallet.app.common.TrustListService
+import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
@@ -92,6 +93,7 @@ private fun isoCredentialSubmissionCard(
         onToggleSelection: (() -> Unit)?,
         onLoadingChanged: (Boolean) -> Unit,
         onError: (Throwable) -> Unit,
+        zkMode: ZkMode,
     ) {
         IsoDocRequestSubmissionSelectionOption(
             isSelected = isSelected,
@@ -102,6 +104,7 @@ private fun isoCredentialSubmissionCard(
             trustListService = trustListService,
             onLoadingChanged = onLoadingChanged,
             onError = onError,
+            zkMode = zkMode,
         )
     }
 

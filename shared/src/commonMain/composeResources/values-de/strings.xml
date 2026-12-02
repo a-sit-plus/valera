@@ -148,6 +148,8 @@
     <string name="zk_mode_badge_plain">Klassisch</string>
     <string name="zk_mode_badge_zk_with_plain_fallback">ZK versuchen</string>
     <string name="zk_mode_badge_zk_required">ZK erzwingen</string>
+    <string name="zk_mode_banner_zk_with_plain_fallback">Zero-Knowledge-Beweis, falls möglich</string>
+    <string name="zk_mode_banner_zk_required">Mit Zero-Knowledge-Beweis</string>
     <string name="text_label_powered_by">POWERED BY</string>
     <string name="text_label_certificate">Zertifikat</string>
     <string name="text_label_vda">VDA</string>
