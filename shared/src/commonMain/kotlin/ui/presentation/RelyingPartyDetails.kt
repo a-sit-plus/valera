@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.label_registration_cert_request
 import at.asitplus.valera.resources.section_heading_data_recipient
+import at.asitplus.valera.resources.text_label_recipient_name_unverified
 import at.asitplus.valera.resources.trust_status_title
 import at.asitplus.valera.resources.trust_status_title_preliminary
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
@@ -51,6 +52,7 @@ fun RelyingPartyDetails(
         serviceProviderLocalizedName = serviceProviderLocalizedName,
         serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
         relyingPartyTrustState = relyingPartyTrustState,
+        relyingPartyValidation = relyingPartyValidation,
     )
     relyingPartyValidation?.let {
         DataDisplaySection(title = stringResource(Res.string.label_registration_cert_request)) {
@@ -60,8 +62,8 @@ fun RelyingPartyDetails(
 }
 
 /**
- * Who receives the data of a presentation, as every page that sums it up shows it: the logo, name, and location of
- * the relying party, and its trust if no validation report covers it.
+ * Who receives the data of a presentation, as every page that sums it up shows it: the logo, the name, preferably from
+ * its registration certificate, and the location of the relying party, and its trust if no validation report covers it.
  */
 @Composable
 fun DataRecipientDetails(
@@ -71,6 +73,8 @@ fun DataRecipientDetails(
     serviceProviderLocalizedLocation: String?,
     /** The trust of the relying party, `null` if a validation report covers it. */
     relyingPartyTrustState: TrustState?,
+    /** The validation of the relying party, whose registration certificate may name it. */
+    relyingPartyValidation: RelyingPartyValidationUi?,
 ) {
     if (serviceProviderLogo != null) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -83,7 +87,14 @@ fun DataRecipientDetails(
         }
     }
 
-    val name = serviceProviderLocalizedName?.takeIf { it.isNotBlank() }
+    // The registration names the relying party itself, e.g. instead of the app that passes on its DC API request
+    val name = relyingPartyValidation?.registeredName?.let { registeredName ->
+        if (relyingPartyValidation.accepted) {
+            registeredName
+        } else {
+            stringResource(Res.string.text_label_recipient_name_unverified, registeredName)
+        }
+    } ?: serviceProviderLocalizedName?.takeIf { it.isNotBlank() }
     val location = serviceProviderLocalizedLocation?.takeIf { it.isNotBlank() }
     // The heading already says it is the recipient, so its name, address, and details need no labels: the address goes
     // below the name, or stands in for a missing name, and the details below it in grey. Over the DC API, the address

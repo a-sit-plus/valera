@@ -285,6 +285,7 @@
     <string name="text_label_credential_request_and">UND</string>
     <string name="text_label_credential_request_or">ODER</string>
     <string name="text_label_selected_for_presentation">Zur Vorlage ausgewählt</string>
+    <string name="text_label_recipient_name_unverified">%1$s (nicht geprüft)</string>
     <string name="section_heading_data_recipient">Empfänger</string>
     <string name="section_heading_other_data_category_title">Sonstige</string>
     <string name="section_heading_other_data_category_icon_text">S</string>

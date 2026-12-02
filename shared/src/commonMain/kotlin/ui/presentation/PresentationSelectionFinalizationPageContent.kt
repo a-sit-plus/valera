@@ -149,6 +149,7 @@ fun PresentationFinalizationPageContent(
                     serviceProviderLocalizedName = serviceProviderLocalizedName,
                     serviceProviderLocalizedLocation = serviceProviderLocalizedLocation,
                     relyingPartyTrustState = relyingPartyTrustState,
+                    relyingPartyValidation = relyingPartyValidation,
                 )
                 content()
             }
