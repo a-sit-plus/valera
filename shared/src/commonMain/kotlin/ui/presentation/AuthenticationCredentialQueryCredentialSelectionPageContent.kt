@@ -21,6 +21,7 @@ import at.asitplus.valera.resources.info_text_available_credentials
 import at.asitplus.valera.resources.info_text_no_credentials_available
 import at.asitplus.valera.resources.info_text_requested_credentials
 import org.jetbrains.compose.resources.stringResource
+import ui.composables.DataDisplaySection
 import ui.composables.ScreenHeading
 import ui.models.CredentialFreshnessValidationStateUiModel
 import ui.theme.LocalExtendedColors
@@ -55,46 +56,51 @@ fun AuthenticationCredentialQueryCredentialSelectionPageContent(
             ScreenHeading(stringResource(Res.string.heading_label_credential_selection))
             header()
 
-            Text(stringResource(Res.string.info_text_requested_credentials))
-            CredentialSetQueryOptionSelectionCard(
-                credentialRepresentationLocalized = credentialQueryUiModel.credentialRepresentationLocalized,
-                credentialSchemeLocalized = credentialQueryUiModel.credentialSchemeLocalized,
-                credentialAttributesLocalized = credentialQueryUiModel.requestedAttributesLocalized?.let {
-                    it.attributesLocalized to it.otherAttributes
-                },
-                credentialAllowedAttributes = credentialQueryUiModel.requestedAttributesLocalized?.allowedAttributes,
-                zkMode = credentialQueryUiModel.zkMode,
-                colors = if (selectableCredentialSubmissionCards.isEmpty()) {
-                    CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                } else {
-                    CardDefaults.elevatedCardColors(
-                        containerColor = LocalExtendedColors.current.successContainer,
-                        contentColor = LocalExtendedColors.current.onSuccessContainer
-                    )
-                }
-            )
+            // Titled like the sections of the first page, see AuthenticationReceivedStartPageContent
+            DataDisplaySection(title = stringResource(Res.string.info_text_requested_credentials)) {
+                CredentialSetQueryOptionSelectionCard(
+                    credentialRepresentationLocalized = credentialQueryUiModel.credentialRepresentationLocalized,
+                    credentialSchemeLocalized = credentialQueryUiModel.credentialSchemeLocalized,
+                    credentialAttributesLocalized = credentialQueryUiModel.requestedAttributesLocalized?.let {
+                        it.attributesLocalized to it.otherAttributes
+                    },
+                    credentialAllowedAttributes = credentialQueryUiModel.requestedAttributesLocalized?.allowedAttributes,
+                    zkMode = credentialQueryUiModel.zkMode,
+                    colors = if (selectableCredentialSubmissionCards.isEmpty()) {
+                        CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    } else {
+                        CardDefaults.elevatedCardColors(
+                            containerColor = LocalExtendedColors.current.successContainer,
+                            contentColor = LocalExtendedColors.current.onSuccessContainer
+                        )
+                    }
+                )
+            }
             if (selectableCredentialSubmissionCards.isNotEmpty()) {
-                Text(stringResource(Res.string.info_text_available_credentials))
-                val sortedValidTimelyFirstThenUntimely =
-                    selectableCredentialSubmissionCards.withIndex().sortedBy {
-                        when (val uiState = it.value.credentialFreshnessSummary.value) {
-                            is CredentialFreshnessValidationStateUiModel.Done ->
-                                if (uiState.credentialFreshnessSummary.isNotBad) 0 else 2
+                DataDisplaySection(title = stringResource(Res.string.info_text_available_credentials)) {
+                    val sortedValidTimelyFirstThenUntimely =
+                        selectableCredentialSubmissionCards.withIndex().sortedBy {
+                            when (val uiState = it.value.credentialFreshnessSummary.value) {
+                                is CredentialFreshnessValidationStateUiModel.Done ->
+                                    if (uiState.credentialFreshnessSummary.isNotBad) 0 else 2
 
-                            CredentialFreshnessValidationStateUiModel.Loading -> 1
+                                CredentialFreshnessValidationStateUiModel.Loading -> 1
+                            }
+                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        sortedValidTimelyFirstThenUntimely.forEach { (index, credentialCard) ->
+                            credentialCard(
+                                isSelected = isCredentialOptionAtIndexSelected(index.toUInt()),
+                                allowMultiSelection = allowMultiSelection,
+                                onToggleSelection = {
+                                    onToggleCredentialOptionSelectedAtIndex(index.toUInt())
+                                },
+                            )
                         }
                     }
-                sortedValidTimelyFirstThenUntimely.forEach { (index, credentialCard) ->
-                    credentialCard(
-                        isSelected = isCredentialOptionAtIndexSelected(index.toUInt()),
-                        allowMultiSelection = allowMultiSelection,
-                        onToggleSelection = {
-                            onToggleCredentialOptionSelectedAtIndex(index.toUInt())
-                        },
-                    )
                 }
             } else {
                 Text(stringResource(Res.string.info_text_no_credentials_available))

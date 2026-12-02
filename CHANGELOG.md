@@ -33,6 +33,7 @@
  * Presentation: Show the host of the relying party, e.g. of its `redirect_uri` client identifier, below its name or in its place, and the client identifier prefix with the whole client identifier below it as technical details; over the DC API, show the whole origin instead of its host, and the package name of the calling app, e.g. a browser, as technical detail instead of as the name of the relying party on up to two lines, without the labels “Name” and “Location”, as the heading “Recipient” already says what they are, in a box like the requested data
  * Presentation: Head the first page “Data request” and the final page “Review and submit”, instead of “Authenticate at relying party” or “Present data to third-party citizens” on both, which repeated the top bar
  * Presentation: Leave the same gaps around the headings of the first and the final page as on the selection pages, instead of twice as much below them and none above the heading of the final page
+ * Presentation: Title “Requested data” and “Available data” on the credential selection pages as the sections of the first page, and write “Requested data” in sentence case everywhere
  * Presentation: On the final page, highlight inside each credential's card that it is proven with zero knowledge (if possible), instead of a “Plain”/“Try ZK”/“Enforce ZK” badge above the card; a plain mdoc is no longer marked there
 
 # Release 5.9.2:
