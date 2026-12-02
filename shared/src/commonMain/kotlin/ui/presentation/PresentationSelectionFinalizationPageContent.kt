@@ -22,8 +22,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.button_label_submit
-import at.asitplus.valera.resources.heading_label_authenticate_at_device_screen
-import at.asitplus.valera.resources.heading_label_show_data_third_party
+import at.asitplus.valera.resources.heading_label_presentation_review
 import at.asitplus.valera.resources.prompt_send_above_data
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.ZkMode
@@ -133,11 +132,7 @@ fun PresentationFinalizationPageContent(
         Column(
             modifier = Modifier.padding(it).fillMaxSize(),
         ) {
-            val title = if (type.authenticatesAtRelyingParty) {
-                stringResource(Res.string.heading_label_authenticate_at_device_screen)
-            } else {
-                stringResource(Res.string.heading_label_show_data_third_party)
-            }
+            val title = stringResource(Res.string.heading_label_presentation_review)
             ScreenHeading(title, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
 
             Column(

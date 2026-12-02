@@ -172,7 +172,6 @@
     <string name="heading_label_authenticate_at_device_title">Authenticate</string>
     <string name="heading_label_authenticate_at_device_subtitle">at relying party</string>
     <string name="heading_label_show_data">Show Data</string>
-    <string name="heading_label_show_data_third_party">Present data to third-party citizens</string>
     <string name="heading_label_authentication_success">Authenticated</string>
     <string name="heading_label_credential_added_screen">Credential added</string>
     <string name="heading_label_credentials_added_screen">Credentials added</string>
@@ -188,7 +187,6 @@
     <string name="heading_label_load_data_screen">Load data</string>
     <string name="heading_label_add_credential_screen">Load data</string>
     <string name="heading_label_refresh_data_screen">Load data</string>
-    <string name="heading_label_authenticate_at_device_screen">Authenticate at\nrelying party</string>
     <string name="heading_label_sign_document">Sign document</string>
     <string name="heading_label_check_scan_qr_code">Scan QR-Code</string>
     <string name="heading_label_scan_qr_code">Scan QR-Code</string>
@@ -196,6 +194,8 @@
     <string name="heading_label_received_data">Received Data</string>
     <string name="heading_label_capabilities">Device capabilities</string>
     <string name="heading_label_attestation">Attestation</string>
+    <string name="heading_label_presentation_request">Data request</string>
+    <string name="heading_label_presentation_review">Review and submit</string>
     <string name="heading_label_select_data">Select data</string>
 
     <string name="heading_label_select_vda">Select VDA</string>

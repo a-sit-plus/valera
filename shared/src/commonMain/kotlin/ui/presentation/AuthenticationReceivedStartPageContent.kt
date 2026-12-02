@@ -29,8 +29,7 @@ import androidx.compose.ui.unit.dp
 import at.asitplus.iso.DocRequestId
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.valera.resources.Res
-import at.asitplus.valera.resources.heading_label_authenticate_at_device_screen
-import at.asitplus.valera.resources.heading_label_show_data_third_party
+import at.asitplus.valera.resources.heading_label_presentation_request
 import at.asitplus.valera.resources.prompt_send_above_data
 import at.asitplus.valera.resources.section_heading_requested_data
 import at.asitplus.valera.resources.text_label_credential_request_and
@@ -76,12 +75,8 @@ fun AuthenticationReceivedStartPageContent(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(32.dp)
             ) {
-                val title = if (vm.type.authenticatesAtRelyingParty) {
-                    stringResource(Res.string.heading_label_authenticate_at_device_screen)
-                } else {
-                    stringResource(Res.string.heading_label_show_data_third_party)
-                }
-                ScreenHeading(title)
+                // The top bar already says whether the user authenticates or shows data
+                ScreenHeading(stringResource(Res.string.heading_label_presentation_request))
 
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(state = rememberScrollState())
