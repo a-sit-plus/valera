@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <optional>
+#include <set>
 
 #include "CredentialDatabase.h"
 
@@ -180,5 +181,13 @@ struct DcqlResponse {
     std::vector<DcqlResponseCredentialSet> credentialSets;
 
     std::vector<DcqlResponseCredentialSet> consolidateCredentialSets() const;
-    std::vector<Combination> getCredentialCombinations();
+    // With useCaseRules, the credential sets are the use cases of an ISO mdoc device request, whose options are their
+    // document sets and whose credential queries are their document requests, see MdocRequest
+    std::vector<Combination> getCredentialCombinations(bool useCaseRules = false);
+
+    bool sharesCredentialQueriesBetweenSets() const;
+    bool satisfiesUseCaseRules(
+            const std::set<std::string>& presentedCredentialQueryIds,
+            const std::vector<bool>& choosesConsolidatedOption
+    ) const;
 };

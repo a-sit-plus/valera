@@ -7,6 +7,8 @@
 #include "base64.h"
 #include <cmath>
 #include <algorithm>
+#include <map>
+#include <set>
 
 extern "C" {
 #include "credentialmanager.h"
@@ -576,11 +578,83 @@ std::vector<DcqlResponseCredentialSet> DcqlResponse::consolidateCredentialSets()
     return consolidatedSets;
 }
 
-std::vector<Combination> DcqlResponse::getCredentialCombinations() {
+// The credential queries this option presents, i.e. the document requests of a document set of an ISO mdoc use case
+static std::set<std::string> credentialQueryIdsOf(const DcqlResponseCredentialSetOption& option) {
+    std::set<std::string> ids;
+    for (const auto& member : option.members) {
+        for (const auto& match : member.matches) {
+            ids.insert(match.credentialQueryId);
+        }
+    }
+    return ids;
+}
+
+static size_t numSingleMemberOptions(const DcqlResponseCredentialSet& credentialSet) {
+    return std::count_if(credentialSet.options.begin(), credentialSet.options.end(), [](const auto& option) {
+        return option.members.size() == 1;
+    });
+}
+
+// Whether a credential query is an option member of several credential sets, e.g. a document request of several use
+// cases of an ISO mdoc device request
+bool DcqlResponse::sharesCredentialQueriesBetweenSets() const {
+    std::map<std::string, size_t> credentialSetOfCredentialQuery;
+    for (size_t setNum = 0; setNum < credentialSets.size(); setNum++) {
+        for (const auto& option : credentialSets[setNum].options) {
+            for (const auto& id : credentialQueryIdsOf(option)) {
+                auto [entry, inserted] = credentialSetOfCredentialQuery.emplace(id, setNum);
+                if (!inserted && entry->second != setNum) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// Whether presenting presentedCredentialQueryIds, and one of the consolidated single-member options of each set
+// choosesConsolidatedOption marks, satisfies at most one document set of each use case and at least one use case, as
+// "Exactly one DocumentSet has to be satisfied" of a use case, and the mdoc "has to satisfy at least one UseCase"
+// (ISO/IEC DIS 18013-5:2026, 10.2.5). A consolidated option satisfies one document set of its use case only, as it is
+// consolidated only if no document request is shared between use cases, see getCredentialCombinations().
+bool DcqlResponse::satisfiesUseCaseRules(
+        const std::set<std::string>& presentedCredentialQueryIds,
+        const std::vector<bool>& choosesConsolidatedOption
+) const {
+    bool anyUseCaseSatisfied = false;
+    for (size_t setNum = 0; setNum < credentialSets.size(); setNum++) {
+        size_t satisfiedDocumentSets = choosesConsolidatedOption[setNum] ? 1 : 0;
+        for (const auto& option : credentialSets[setNum].options) {
+            auto ids = credentialQueryIdsOf(option);
+            if (std::includes(presentedCredentialQueryIds.begin(), presentedCredentialQueryIds.end(),
+                              ids.begin(), ids.end())) {
+                satisfiedDocumentSets++;
+            }
+        }
+        if (satisfiedDocumentSets > 1) {
+            return false;
+        }
+        anyUseCaseSatisfied = anyUseCaseSatisfied || satisfiedDocumentSets == 1;
+    }
+    return anyUseCaseSatisfied;
+}
+
+std::vector<Combination> DcqlResponse::getCredentialCombinations(bool useCaseRules) {
     std::vector<Combination> combinations;
 
+    // The documents chosen for a use case may satisfy a document set of another use case that shares a document
+    // request, which the picker can not prevent for an option consolidated from several single-member ones, as it
+    // offers their credentials in one entry, so they are not consolidated then
+    bool consolidate = !useCaseRules || !sharesCredentialQueriesBetweenSets();
+
     // First consolidate all single-member options into one...
-    std::vector<DcqlResponseCredentialSet> consolidatedCredentialSets = consolidateCredentialSets();
+    std::vector<DcqlResponseCredentialSet> consolidatedCredentialSets =
+            consolidate ? consolidateCredentialSets() : credentialSets;
+    // ...which consolidateSingleMemberOptions() puts first, if there were several
+    std::vector<bool> startsWithConsolidatedOption;
+    for (const auto& credentialSet : credentialSets) {
+        startsWithConsolidatedOption.push_back(consolidate && numSingleMemberOptions(credentialSet) > 1);
+    }
 
     // ...then explode all combinations
     std::vector<int> maxPaths;
@@ -593,21 +667,39 @@ std::vector<Combination> DcqlResponse::getCredentialCombinations() {
     int number = 0;
     for (const auto& pathCombination : pathCombinations) {
         std::vector<CombinationElement> elements;
+        std::set<std::string> presentedCredentialQueryIds;
+        std::vector<bool> choosesConsolidatedOption(consolidatedCredentialSets.size(), false);
+        std::set<std::vector<std::pair<std::string, Credential*>>> presentedMembers;
         int credentialSetNum = 0;
         for (const auto& credentialSet : consolidatedCredentialSets) {
             bool omitDocumentSet = (pathCombination[credentialSetNum] == credentialSet.options.size());
             if (!omitDocumentSet) {
                 const auto& option = credentialSet.options[pathCombination[credentialSetNum]];
+                if (startsWithConsolidatedOption[credentialSetNum] && pathCombination[credentialSetNum] == 0) {
+                    choosesConsolidatedOption[credentialSetNum] = true;
+                } else {
+                    auto ids = credentialQueryIdsOf(option);
+                    presentedCredentialQueryIds.insert(ids.begin(), ids.end());
+                }
 
                 for (const auto& member : option.members) {
                     std::vector<CredentialPresentment> cmatches;
+                    std::vector<std::pair<std::string, Credential*>> presentedMember;
                     for (const auto& match : member.matches) {
                         cmatches.push_back(CredentialPresentment(match.credential, match.claims, match.credentialQueryId));
+                        presentedMember.push_back({match.credentialQueryId, match.credential});
+                    }
+                    // A document request of the chosen document sets of several use cases is presented once
+                    if (useCaseRules && !presentedMembers.insert(presentedMember).second) {
+                        continue;
                     }
                     elements.push_back(CombinationElement(cmatches));
                 }
             }
             credentialSetNum++;
+        }
+        if (useCaseRules && !satisfiesUseCaseRules(presentedCredentialQueryIds, choosesConsolidatedOption)) {
+            continue;
         }
         combinations.push_back(Combination(number++, elements));
     }

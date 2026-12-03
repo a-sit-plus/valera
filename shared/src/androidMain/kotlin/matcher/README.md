@@ -115,6 +115,20 @@ and original-token index validation would require changing the shared JSON parse
 Stored decimal exponents outside the
 bounded normalization range (roughly ±10 million) fail closed.
 
+`use-case-combinations.patch` offers the system picker only combinations of an ISO mdoc device
+request that satisfy its use cases (ISO/IEC DIS 18013-5:2026, 10.2.5), which the wallet checks
+when presenting them. Upstream matches the use cases as DCQL credential sets, each of which only
+needs one option satisfied, and offers every combination of one document set per use case. But
+"Exactly one DocumentSet has to be satisfied" of a use case: with the use cases `[A]` or `[B]`,
+and `[B]`, a document for `A` and one for `B` satisfy both document sets of the first, so the
+wallet would reject what the user selected. For ISO requests, the patch therefore drops a
+combination whose document requests satisfy several document sets of a use case, or none at all,
+and offers a document request that the chosen document sets of several use cases contain once.
+Upstream consolidates the single-document sets of a use case into one entry, in which the user
+picks a credential of any of them; as the picker can not prevent a choice in one entry that
+satisfies a document set of another use case, the patch consolidates them only if no document
+request is shared between use cases. DCQL queries are matched as before.
+
 ## Host regression checks
 
 From the repository root, with installed GCC/G++:
@@ -130,6 +144,8 @@ numeric, null and empty names, wrong selected types with and without alternative
 malformed paths next to alternative claim sets, missing paths,
 empty containers and JSON null, scalar types, long and empty values, safe-integer boundaries,
 malformed trees/paths/values, distinct result caches and stable pointers, mdoc and query IDs.
+It also checks which picker combinations the use cases of an ISO mdoc device request yield, see
+`use-case-combinations.patch`.
 The host GCC invocation supplies the Clang `__has_feature` fallback used by bundled cppbor;
 unused picker integration sections are discarded by the linker. This is not a WASM runtime test.
 

@@ -584,7 +584,8 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
 std::vector<Combination> MdocRequest::getCredentialCombinations(const CredentialDatabase* db, const std::string& protocol) {
     auto result = dcqlQuery.execute((CredentialDatabase*)db, protocol);
     if (result.has_value()) {
-        return result.value().getCredentialCombinations();
+        // The credential sets are the use cases of the device request, see parseMdocApi()
+        return result.value().getCredentialCombinations(true);
     }
     return {};
 }
