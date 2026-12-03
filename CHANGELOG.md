@@ -7,6 +7,7 @@
  * Update check on Android: When installed from Google Play, ask Google Play for an update and install it from the snackbar with Play's update flow, instead of comparing with the latest version announced on `wallet.a-sit.plus`; when installed otherwise, e.g. from the APK, open the Google Play listing in the Play Store app to update, or the `updateUrl` announced in `check.json`, instead of the website, falling back to the website on devices without Google Play
  * DC API on Android: Register credentials again when the wallet holds many of them, e.g. several PID and mDL credentials with portraits, which failed because the registration exceeded the size Android allows, so that requests found no credentials; register small thumbnails of the pictures for the system's credential picker, and no longer register images and other values longer than 1024 characters for comparison with values a request asks for, as requests do not ask for them
  * Update to VC-K 10.0.0-SNAPSHOT
+ * Presentation: List a claim once on the credential selection cards, also if several claims queries of a DCQL credential query select it, e.g. the same path twice or a path and a wildcard path, as it is presented once, instead of once per claims query
  * Presentation: Label the claims of W3C VCs (VC-JWT) that a verifier requests from the root of the VC, e.g. `["credentialSubject", "given_name"]`, as OpenID4VP requires and VC-K 10 verifiers do, and the claims of a stored VC whose type metadata names them that way, instead of showing their raw paths
 
 # Release 5.9.2:

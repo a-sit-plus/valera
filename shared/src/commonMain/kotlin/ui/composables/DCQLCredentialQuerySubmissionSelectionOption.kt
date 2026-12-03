@@ -178,6 +178,8 @@ private fun SubjectCredentialStore.StoreEntry.presentationAttributes(
     // only claims that are not selectively disclosable will be presented
     AllMandatoryClaimsMatchingResult -> mandatoryClaims().leafClaims()
 
+    // each claim once, also if several claims queries select it, e.g. one of its path and one with a wildcard, as it is
+    // presented once: an mdoc returns a data element once, and SD-JWT disclosures are a set
     is ClaimsQueryResults -> result.claimsQueryResults.flatMap {
         when (it) {
             is DCQLClaimsQueryResult.IsoMdocResult -> listOf(
@@ -187,7 +189,7 @@ private fun SubjectCredentialStore.StoreEntry.presentationAttributes(
             // selected claims have concrete paths of names and indices only
             is DCQLClaimsQueryResult.JsonResult -> it.selectedClaims.map { claim -> claim.path to claim.value }
         }
-    }
+    }.distinctBy { (path, _) -> path }
 }
 
 /** Claims that are presented even without being requested, because they are not selectively disclosable. */
