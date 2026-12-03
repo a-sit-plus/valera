@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.label_registration_cert_request
 import at.asitplus.valera.resources.section_heading_data_recipient
-import at.asitplus.valera.resources.text_label_recipient_name_unverified
+import at.asitplus.valera.resources.text_label_recipient_unverified
 import at.asitplus.valera.resources.trust_status_title
 import at.asitplus.valera.resources.trust_status_title_preliminary
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
@@ -88,13 +88,9 @@ fun DataRecipientDetails(
     }
 
     // The registration names the relying party itself, e.g. instead of the app that passes on its DC API request
-    val name = relyingPartyValidation?.registeredName?.let { registeredName ->
-        if (relyingPartyValidation.accepted) {
-            registeredName
-        } else {
-            stringResource(Res.string.text_label_recipient_name_unverified, registeredName)
-        }
-    } ?: serviceProviderLocalizedName?.takeIf { it.isNotBlank() }
+    val registeredName = relyingPartyValidation?.registeredName
+    val name = registeredName ?: serviceProviderLocalizedName?.takeIf { it.isNotBlank() }
+    val isNameUnverified = registeredName != null && !relyingPartyValidation.accepted
     val location = serviceProviderLocalizedLocation?.takeIf { it.isNotBlank() }
     // The heading already says it is the recipient, so its name, address, and details need no labels: the address goes
     // below the name, or stands in for a missing name, and the details below it in grey. Over the DC API, the address
@@ -125,6 +121,14 @@ fun DataRecipientDetails(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        // On a line of its own, so that it is not cut off with a long name
+                        if (isNameUnverified) {
+                            Text(
+                                text = stringResource(Res.string.text_label_recipient_unverified),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         address?.takeIf { name != null }?.let {
                             Text(
                                 text = it,
