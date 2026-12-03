@@ -50,13 +50,14 @@ fun DCQLPresentationBuilderGraphViewContent(
     selectedRequiredCredentialSetQueryOptions: Map<UInt, UInt?>,
     confirmedRequiredCredentialSetQueryOptions: Map<UInt, UInt>,
     confirmedSubmissionIndices: Map<String, Set<UInt>>,
-    onSubmit: () -> Unit,
+    /** Submits the confirmed selection, which the final page shows. */
+    onSubmit: (PresentationBuilderSelection) -> Unit,
     selectedOptionalCredentialSetQueryOptions: Map<UInt, UInt?>,
     confirmedOptionalCredentialSetQueryOptions: Map<UInt, UInt?>,
     trustListService: TrustListService,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
     /** Why the protocol rejects the confirmed selection, shown on the final page instead of submitting it. */
-    submissionError: (Map<String, Set<UInt>>) -> Throwable? = { null },
+    submissionError: (PresentationBuilderSelection) -> Throwable? = { null },
     /** Whether the first page shows the relying party, see [RelyingPartyDetails], as no start page has shown it. */
     showRelyingPartyOnFirstPage: Boolean = false,
 ) {
@@ -261,6 +262,11 @@ fun DCQLPresentationBuilderGraphViewContent(
         )
     }
 
+    // the final page shows, checks, and submits the same selection
+    val confirmedSelection = PresentationBuilderSelection(
+        submissionIndices = confirmedSubmissionIndices,
+        credentialSetOptions = confirmedRequiredCredentialSetQueryOptions + confirmedOptionalCredentialSetQueryOptions,
+    )
     DCQLPresentationFinalizationPageContent(
         type = type,
         serviceProviderLocalizedName = serviceProviderLocalizedName,
@@ -272,9 +278,9 @@ fun DCQLPresentationBuilderGraphViewContent(
             confirmedSubmissionIndices[key].orEmpty().mapNotNull { submissionCards.getOrNull(it.toInt()) }
                 .map { it to query.zkMode }
         },
-        submissionError = remember(confirmedSubmissionIndices) { submissionError(confirmedSubmissionIndices) },
+        submissionError = remember(confirmedSelection) { submissionError(confirmedSelection) },
         onError = errorAction,
         onAbort = onNavigateUp,
-        onSubmit = onSubmit,
+        onSubmit = { onSubmit(confirmedSelection) },
     )
 }

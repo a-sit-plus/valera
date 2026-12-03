@@ -28,12 +28,12 @@ fun DCQLPresentationBuilderGraphView(
     selectableCredentialSubmissionCards: Map<String, List<SelectableCredentialSubmissionCard>>,
     onError: (Throwable) -> Unit,
     onNavigateUp: () -> Unit,
-    /** The indices of the chosen cards by query key. */
-    onSubmit: (Map<String, Set<UInt>>) -> Unit,
+    /** The confirmed selection, the same that [submissionError] accepted for the final page. */
+    onSubmit: (PresentationBuilderSelection) -> Unit,
     trustListService: TrustListService,
     relyingPartyValidation: RelyingPartyValidationUi? = null,
-    /** Why the protocol rejects the chosen cards, shown on the final page instead of submitting them. */
-    submissionError: (Map<String, Set<UInt>>) -> Throwable? = { null },
+    /** Why the protocol rejects the confirmed selection, shown on the final page instead of submitting it. */
+    submissionError: (PresentationBuilderSelection) -> Throwable? = { null },
     /** Whether the first page shows the relying party, see [RelyingPartyDetails], as no start page has shown it. */
     showRelyingPartyOnFirstPage: Boolean = false,
 ) {
@@ -117,9 +117,7 @@ fun DCQLPresentationBuilderGraphView(
                     }
                 },
                 errorAction = onError,
-                onSubmit = {
-                    onSubmit(selectedSubmissionIndices)
-                },
+                onSubmit = onSubmit,
                 trustListService = trustListService,
                 relyingPartyValidation = relyingPartyValidation,
                 submissionError = submissionError,

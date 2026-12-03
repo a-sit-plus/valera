@@ -150,7 +150,7 @@ fun PresentationBuilderGraphView(
                                 it.key.string
                             },
                             onSubmit = {
-                                val submissions = it.mapKeys { (key, _) ->
+                                val submissions = it.submissionIndices.mapKeys { (key, _) ->
                                     DCQLCredentialQueryIdentifier(key)
                                 }.mapValues { (queryId, submissionIndices) ->
                                     val matches =

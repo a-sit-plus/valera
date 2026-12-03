@@ -124,26 +124,54 @@ private fun RelyingPartyValidationUi?.unregisteredAttributes(
 ): RequestCredentialAttributesValidity? =
     this?.unregisteredRequests?.firstOrNull { isRequest(it.request) }?.validity?.credentialAttributesValidity
 
+/** What the user confirmed in the selection flow of a [PresentationBuilderRequest]. */
+data class PresentationBuilderSelection(
+    /** The indices of the chosen credentials by query key. */
+    val submissionIndices: Map<String, Set<UInt>>,
+    /**
+     * The index of the option the user chose of a credential set, by the index of the set in
+     * [PresentationBuilderRequest.credentialSets]; `null` for an optional set the user chose not to present. A set the
+     * user was not asked about, e.g. as it has one option only or as earlier choices satisfy it, has no entry.
+     */
+    val credentialSetOptions: Map<UInt, UInt?>,
+)
+
 /**
  * The submission of the credentials the user chose for an ISO device request, by the index in
  * [HolderIsoDeviceRetrievalQueryMatchingResult.docRequestMatches] for each document request, see [toQueryKey].
  *
- * The chosen document requests determine the document set of each use case: the first one all of whose document
- * requests are chosen. VC-K checks that choice of document sets, e.g. that every mandatory use case and at least one
- * use case is satisfied, and exactly one document set of each (ISO/IEC DIS 18013-5:2026, 10.2.5), and returns the
- * document requests to present, each with the credentials the user chose for it.
+ * The document set of each use case is the one the user chose, see
+ * [PresentationBuilderSelection.credentialSetOptions], or, for a use case the user was not asked about, the first one
+ * all of whose document requests are chosen. VC-K checks that choice of document sets, e.g. that every mandatory use
+ * case and at least one use case is satisfied, and exactly one document set of each (ISO/IEC DIS 18013-5:2026,
+ * 10.2.5), and returns the document requests to present, each with the credentials the user chose for it.
+ *
+ * Fails unless these are exactly the document requests the user chose credentials for, as the final page shows those,
+ * so that the user confirms what is presented.
  */
 fun <Credential : Any> HolderIsoDeviceRetrievalQueryMatchingResult<Credential>.toSubmission(
-    selectedIndices: Map<String, Set<UInt>>,
+    selection: PresentationBuilderSelection,
 ): KmmResult<Map<DocRequestId, List<DocRequestSubmissionOption<Credential>>>> = catching {
-    val chosen = selectedIndices.filterValues { it.isNotEmpty() }.keys
-    val selection = useCases.mapNotNull { useCase ->
-        useCase.documentSets.firstOrNull { set -> set.docRequestIds.all { it.toQueryKey() in chosen } }
-            ?.let { useCase to it }
+    val chosen = selection.submissionIndices.filterValues { it.isNotEmpty() }.keys
+    val documentSets = useCases.withIndex().mapNotNull { (index, useCase) ->
+        val key = index.toUInt()
+        if (key in selection.credentialSetOptions) {
+            selection.credentialSetOptions[key]?.let { option ->
+                useCase.documentSets.getOrNull(option.toInt())
+                    ?: throw IllegalArgumentException("The use case at $index has no document set at $option")
+            }
+        } else {
+            useCase.documentSets.firstOrNull { set -> set.docRequestIds.all { it.toQueryKey() in chosen } }
+        }?.let { useCase to it }
     }.toMap()
-    toSubmission(selection).getOrThrow().mapValues { (id, _) ->
+    val submission = toSubmission(documentSets).getOrThrow()
+    val submitted = submission.keys.map { it.toQueryKey() }.toSet()
+    require(submitted == chosen) {
+        "The chosen document sets present the document requests $submitted, but credentials are chosen for $chosen"
+    }
+    submission.mapValues { (id, _) ->
         val matches = docRequestMatches[id].orEmpty()
-        selectedIndices[id.toQueryKey()].orEmpty().map { index ->
+        selection.submissionIndices[id.toQueryKey()].orEmpty().map { index ->
             matches.getOrNull(index.toInt())
                 ?: throw IllegalStateException("No credential at index $index matches document request $id")
         }

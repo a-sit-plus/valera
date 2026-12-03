@@ -130,7 +130,9 @@ class PresentationBuilderRequestTest {
             useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
         )
 
-        val submission = matching.matchingResult.toSubmission(mapOf("1" to setOf(1u))).getOrThrow()
+        val submission = matching.matchingResult.toSubmission(
+            selection(mapOf("1" to setOf(1u)), options = mapOf(0u to 1u))
+        ).getOrThrow()
 
         assertEquals(setOf(DocRequestId(1)), submission.keys)
         assertEquals(listOf("second"), submission.getValue(DocRequestId(1)).map { it.credential })
@@ -146,11 +148,14 @@ class PresentationBuilderRequestTest {
 
         assertEquals(
             setOf(DocRequestId(0)),
-            matching.matchingResult.toSubmission(mapOf("0" to setOf(0u))).getOrThrow().keys,
+            matching.matchingResult.toSubmission(selection(mapOf("0" to setOf(0u)), options = mapOf(1u to null)))
+                .getOrThrow().keys,
         )
         assertEquals(
             setOf(DocRequestId(0), DocRequestId(1)),
-            matching.matchingResult.toSubmission(mapOf("0" to setOf(0u), "1" to setOf(0u))).getOrThrow().keys,
+            matching.matchingResult.toSubmission(
+                selection(mapOf("0" to setOf(0u), "1" to setOf(0u)), options = mapOf(1u to 0u))
+            ).getOrThrow().keys,
         )
     }
 
@@ -162,7 +167,7 @@ class PresentationBuilderRequestTest {
             multipleAllowed = setOf(0),
         )
 
-        val submission = matching.matchingResult.toSubmission(mapOf("0" to setOf(0u, 1u))).getOrThrow()
+        val submission = matching.matchingResult.toSubmission(selection(mapOf("0" to setOf(0u, 1u)))).getOrThrow()
 
         assertEquals(listOf("first", "second"), submission.getValue(DocRequestId(0)).map { it.credential })
     }
@@ -176,7 +181,7 @@ class PresentationBuilderRequestTest {
             useCases = listOf(useCase(mandatory = false, listOf(0))),
         )
 
-        assertTrue(matching.matchingResult.toSubmission(emptyMap()).isFailure)
+        assertTrue(matching.matchingResult.toSubmission(selection(emptyMap(), options = mapOf(0u to null))).isFailure)
     }
 
     /** Exactly one document set of a use case has to be satisfied, which choices for other use cases may break. */
@@ -188,9 +193,61 @@ class PresentationBuilderRequestTest {
             useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1)), useCase(mandatory = true, listOf(1))),
         )
 
-        val result = matching.matchingResult.toSubmission(mapOf("0" to setOf(0u), "1" to setOf(0u)))
+        val result = matching.matchingResult.toSubmission(selection(mapOf("0" to setOf(0u), "1" to setOf(0u))))
 
         assertTrue(result.isFailure)
-        assertNull(matching.matchingResult.toSubmission(mapOf("1" to setOf(0u))).exceptionOrNull())
+        assertNull(matching.matchingResult.toSubmission(selection(mapOf("1" to setOf(0u)))).exceptionOrNull())
     }
+
+    /**
+     * The document set the user chose for a use case is presented, also if the document requests chosen for another
+     * use case satisfy an earlier one: with `[A]` or `[B]`, and `[C]` or `[A, D]`, choosing `[B]` and `[A, D]` presents
+     * `A, B, D`, which satisfies both document sets of the first use case, instead of `A, D` without `B`.
+     */
+    @Test
+    fun keepsTheChosenDocumentSetIfOtherChoicesSatisfyAnEarlierOne() {
+        val matching = isoMatchingResult(
+            credentials = listOf("credential"),
+            matches = listOf(
+                listOf(isoTestMatch(0, "ns", "a")),
+                listOf(isoTestMatch(0, "ns", "b")),
+                listOf(isoTestMatch(0, "ns", "c")),
+                listOf(isoTestMatch(0, "ns", "d")),
+            ),
+            useCases = listOf(
+                useCase(mandatory = true, listOf(0), listOf(1)),
+                useCase(mandatory = true, listOf(2), listOf(0, 3)),
+            ),
+        )
+        val chosenB = selection(
+            mapOf("1" to setOf(0u), "0" to setOf(0u), "3" to setOf(0u)),
+            options = mapOf(0u to 1u, 1u to 1u),
+        )
+        val chosenA = selection(mapOf("0" to setOf(0u), "3" to setOf(0u)), options = mapOf(0u to 0u, 1u to 1u))
+
+        assertTrue(matching.matchingResult.toSubmission(chosenB).isFailure)
+        assertEquals(
+            setOf(DocRequestId(0), DocRequestId(3)),
+            matching.matchingResult.toSubmission(chosenA).getOrThrow().keys,
+        )
+    }
+
+    /** The final page shows every document request credentials are chosen for, so each one has to be presented. */
+    @Test
+    fun rejectsCredentialsChosenOutsideTheChosenDocumentSets() {
+        val matching = isoMatchingResult(
+            credentials = listOf("credential"),
+            matches = listOf(listOf(isoTestMatch(0, "ns", "given_name")), listOf(isoTestMatch(0, "ns", "portrait"))),
+            useCases = listOf(useCase(mandatory = true, listOf(0), listOf(1))),
+        )
+
+        val result = matching.matchingResult.toSubmission(
+            selection(mapOf("0" to setOf(0u), "1" to setOf(0u)), options = mapOf(0u to 0u))
+        )
+
+        assertTrue(result.isFailure)
+    }
+
+    private fun selection(submissionIndices: Map<String, Set<UInt>>, options: Map<UInt, UInt?> = emptyMap()) =
+        PresentationBuilderSelection(submissionIndices = submissionIndices, credentialSetOptions = options)
 }

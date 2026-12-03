@@ -66,15 +66,15 @@ fun IsoPresentationBuilderGraphView(
         selectableCredentialSubmissionCards = selectableCredentialSubmissionCards,
         onError = onError,
         onNavigateUp = onNavigateUp,
-        onSubmit = { selectedIndices ->
-            matchingResult.matchingResult.toSubmission(selectedIndices)
+        onSubmit = { selection ->
+            matchingResult.matchingResult.toSubmission(selection)
                 .onSuccess { onSubmit(IsoDeviceRequestCredentialSubmissions(it)) }
                 .onFailure(onError)
         },
         trustListService = trustListService,
         relyingPartyValidation = relyingPartyValidation,
-        submissionError = { selectedIndices ->
-            matchingResult.matchingResult.toSubmission(selectedIndices).exceptionOrNull()
+        submissionError = { selection ->
+            matchingResult.matchingResult.toSubmission(selection).exceptionOrNull()
         },
         showRelyingPartyOnFirstPage = showRelyingPartyOnFirstPage,
     )
