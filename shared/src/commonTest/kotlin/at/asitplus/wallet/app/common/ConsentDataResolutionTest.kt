@@ -237,6 +237,51 @@ class ConsentDataResolutionTest {
         )
     }
 
+    /**
+     * A request may name a data element in several entries of alternative element sets, all of which VC-K matches, so
+     * consent must not leave out the element sets of any of them.
+     */
+    @Test
+    fun reportsAlternativeElementSetsOfAllEntriesForOneDataElement() = runTest {
+        registerTestMetadata()
+        val ageOver18 = ElementReference(TEST_NAMESPACE, "age_over_18")
+        val docRequest = DocRequest(
+            itemsRequest = ByteStringWrapper(
+                ItemsRequest(
+                    docType = TEST_DOCTYPE,
+                    namespaces = mapOf(
+                        TEST_NAMESPACE to ItemsRequestList(listOf(SingleItemsRequest("age_over_18", false)))
+                    ),
+                    requestInfo = DocRequestInfo(
+                        alternativeDataElements = listOf(
+                            AlternativeDataElementsSet(
+                                requestedElement = ageOver18,
+                                alternativeElementSets = listOf(listOf(ElementReference(TEST_NAMESPACE, "birth_date"))),
+                            ),
+                            AlternativeDataElementsSet(
+                                requestedElement = ageOver18,
+                                alternativeElementSets = listOf(listOf(ElementReference(TEST_NAMESPACE, "birth_year"))),
+                            ),
+                        ),
+                    ),
+                )
+            )
+        )
+
+        val consentData = docRequest.extractConsentData()
+
+        assertEquals(
+            mapOf(
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "age_over_18") to listOf(
+                    listOf(DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_date")),
+                    listOf(DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_year")),
+                ),
+            ),
+            consentData.alternatives,
+            "Consent leaves out alternative element sets the mdoc may disclose",
+        )
+    }
+
     private fun deviceRequest(
         docType: String,
         namespace: String,

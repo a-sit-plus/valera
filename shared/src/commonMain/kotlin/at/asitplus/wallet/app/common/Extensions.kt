@@ -114,11 +114,13 @@ suspend fun DocRequest.extractConsentData(): IsoDeviceRequestConsentData {
         attributes = elements.map { it.first },
         retainedAttributes = elements.filter { it.second }.mapTo(mutableSetOf()) { it.first },
         zkMode = zkMode(),
-        alternatives = request.requestInfo?.alternativeDataElements.orEmpty().associate { alternative ->
-            alternative.requestedElement.toClaimsPath() to alternative.alternativeElementSets.map { set ->
-                set.map { it.toClaimsPath() }
-            }
-        },
+        // the alternative element sets of all entries of a requested element, in their order, as VC-K matches them
+        alternatives = request.requestInfo?.alternativeDataElements.orEmpty().groupBy(
+            keySelector = { it.requestedElement.toClaimsPath() },
+            valueTransform = { alternative ->
+                alternative.alternativeElementSets.map { set -> set.map { it.toClaimsPath() } }
+            },
+        ).mapValues { (_, sets) -> sets.flatten() },
     )
 }
 
