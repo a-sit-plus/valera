@@ -12,6 +12,7 @@ import at.asitplus.wallet.app.common.extractQueryConsentData
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
+import at.asitplus.wallet.lib.agent.HolderDCQLQueryMatchingResult
 import at.asitplus.wallet.lib.agent.HolderIsoDeviceRetrievalQueryMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.RequestCredentialAttributesValidity
@@ -134,41 +135,91 @@ data class PresentationBuilderSelection(
      * user was not asked about, e.g. as it has one option only or as earlier choices satisfy it, has no entry.
      */
     val credentialSetOptions: Map<UInt, UInt?>,
-)
+) {
+    /** The keys of the queries the user chose credentials for, which the final page shows. */
+    val chosenQueryKeys: Set<String>
+        get() = submissionIndices.filterValues { it.isNotEmpty() }.keys
+
+    /**
+     * The option of each credential set to present, as the protocol names them, of [credentialSets] in the order of
+     * [PresentationBuilderRequest.credentialSets]: the one the user chose, see [credentialSetOptions], or, for a set
+     * the user was not asked about, the first one all of whose queries, see [queryKeys], the user chose credentials
+     * for.
+     */
+    fun <CredentialSet, Option> chosenOptions(
+        credentialSets: List<CredentialSet>,
+        options: (CredentialSet) -> List<Option>,
+        queryKeys: (Option) -> List<String>,
+    ): Map<CredentialSet, Option> = credentialSets.withIndex().mapNotNull { (index, credentialSet) ->
+        val key = index.toUInt()
+        if (key in credentialSetOptions) {
+            credentialSetOptions[key]?.let { option ->
+                options(credentialSet).getOrNull(option.toInt())
+                    ?: throw IllegalArgumentException("The credential set at $index has no option at $option")
+            }
+        } else {
+            options(credentialSet).firstOrNull { option -> queryKeys(option).all { it in chosenQueryKeys } }
+        }?.let { credentialSet to it }
+    }.toMap()
+
+    /**
+     * Fails unless the chosen options present exactly the queries the user chose credentials for, as the final page
+     * shows those, so that the user confirms what is presented.
+     */
+    fun requirePresentsChosenQueries(presentedQueryKeys: Set<String>) {
+        require(presentedQueryKeys == chosenQueryKeys) {
+            "The chosen options present the queries $presentedQueryKeys, " +
+                "but credentials are chosen for $chosenQueryKeys"
+        }
+    }
+}
+
+/**
+ * Checks the credentials the user chose for a DCQL query against its credential sets (OpenID4VP 1.0, 6.4.2).
+ *
+ * The option of each credential set is the one the user chose, or, for a set the user was not asked about, the first
+ * one all of whose credential queries the user chose credentials for, see [PresentationBuilderSelection.chosenOptions].
+ * VC-K checks that choice of options, e.g. that every required set has one, see
+ * [HolderDCQLQueryMatchingResult.toSubmission].
+ *
+ * Fails unless these options present exactly the credential queries the user chose credentials for, see
+ * [PresentationBuilderSelection.requirePresentsChosenQueries].
+ */
+fun HolderDCQLQueryMatchingResult<*>.checkSelection(
+    selection: PresentationBuilderSelection,
+): KmmResult<Unit> = catching {
+    val options = selection.chosenOptions(
+        credentialSets = credentialSets,
+        options = { it.options },
+        queryKeys = { option -> option.credentialQueryIds.map { it.string } },
+    )
+    val presented = toSubmission(options).getOrThrow().keys.map { it.string }.toSet()
+    selection.requirePresentsChosenQueries(presented)
+}
 
 /**
  * The submission of the credentials the user chose for an ISO device request, by the index in
  * [HolderIsoDeviceRetrievalQueryMatchingResult.docRequestMatches] for each document request, see [toQueryKey].
  *
- * The document set of each use case is the one the user chose, see
- * [PresentationBuilderSelection.credentialSetOptions], or, for a use case the user was not asked about, the first one
- * all of whose document requests are chosen. VC-K checks that choice of document sets, e.g. that every mandatory use
+ * The document set of each use case is the one the user chose, or, for a use case the user was not asked about, the
+ * first one all of whose document requests the user chose credentials for, see
+ * [PresentationBuilderSelection.chosenOptions]. VC-K checks that choice of document sets, e.g. that every mandatory use
  * case and at least one use case is satisfied, and exactly one document set of each (ISO/IEC DIS 18013-5:2026,
  * 10.2.5), and returns the document requests to present, each with the credentials the user chose for it.
  *
- * Fails unless these are exactly the document requests the user chose credentials for, as the final page shows those,
- * so that the user confirms what is presented.
+ * Fails unless these are exactly the document requests the user chose credentials for, see
+ * [PresentationBuilderSelection.requirePresentsChosenQueries].
  */
 fun <Credential : Any> HolderIsoDeviceRetrievalQueryMatchingResult<Credential>.toSubmission(
     selection: PresentationBuilderSelection,
 ): KmmResult<Map<DocRequestId, List<DocRequestSubmissionOption<Credential>>>> = catching {
-    val chosen = selection.submissionIndices.filterValues { it.isNotEmpty() }.keys
-    val documentSets = useCases.withIndex().mapNotNull { (index, useCase) ->
-        val key = index.toUInt()
-        if (key in selection.credentialSetOptions) {
-            selection.credentialSetOptions[key]?.let { option ->
-                useCase.documentSets.getOrNull(option.toInt())
-                    ?: throw IllegalArgumentException("The use case at $index has no document set at $option")
-            }
-        } else {
-            useCase.documentSets.firstOrNull { set -> set.docRequestIds.all { it.toQueryKey() in chosen } }
-        }?.let { useCase to it }
-    }.toMap()
+    val documentSets = selection.chosenOptions(
+        credentialSets = useCases,
+        options = { it.documentSets },
+        queryKeys = { set -> set.docRequestIds.map { it.toQueryKey() } },
+    )
     val submission = toSubmission(documentSets).getOrThrow()
-    val submitted = submission.keys.map { it.toQueryKey() }.toSet()
-    require(submitted == chosen) {
-        "The chosen document sets present the document requests $submitted, but credentials are chosen for $chosen"
-    }
+    selection.requirePresentsChosenQueries(submission.keys.map { it.toQueryKey() }.toSet())
     submission.mapValues { (id, _) ->
         val matches = docRequestMatches[id].orEmpty()
         selection.submissionIndices[id.toQueryKey()].orEmpty().map { index ->

@@ -149,8 +149,11 @@ fun PresentationBuilderGraphView(
                             selectableCredentialSubmissionCards = selectableCredentialSubmissionCards.mapKeys {
                                 it.key.string
                             },
-                            onSubmit = {
-                                val submissions = it.submissionIndices.mapKeys { (key, _) ->
+                            onSubmit = { selection ->
+                                queryMatchingResult.matchingResult.checkSelection(selection).onFailure {
+                                    return@DCQLPresentationBuilderGraphView onError(it)
+                                }
+                                val submissions = selection.submissionIndices.mapKeys { (key, _) ->
                                     DCQLCredentialQueryIdentifier(key)
                                 }.mapValues { (queryId, submissionIndices) ->
                                     val matches =
@@ -178,6 +181,9 @@ fun PresentationBuilderGraphView(
                             },
                             trustListService = trustListService,
                             relyingPartyValidation = relyingPartyValidation,
+                            submissionError = { selection ->
+                                queryMatchingResult.matchingResult.checkSelection(selection).exceptionOrNull()
+                            },
                             showRelyingPartyOnFirstPage = showRelyingPartyOnSelection,
                         )
                     }

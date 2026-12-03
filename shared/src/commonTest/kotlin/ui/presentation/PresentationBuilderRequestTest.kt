@@ -248,6 +248,97 @@ class PresentationBuilderRequestTest {
         assertTrue(result.isFailure)
     }
 
+    @Test
+    fun acceptsTheChosenOptionsOfADcqlQuery() {
+        val matching = dcqlMatchingResult(
+            credentialQueryIds = listOf("pid", "mdl", "loyalty"),
+            credentialSets = """
+                [ { "options": [ ["pid"], ["mdl"] ] }, { "options": [ ["loyalty"] ], "required": false } ]
+            """,
+        )
+
+        assertNull(
+            matching.checkSelection(selection(mapOf("mdl" to setOf(0u)), options = mapOf(0u to 1u, 1u to null)))
+                .exceptionOrNull()
+        )
+        assertNull(
+            matching.checkSelection(
+                selection(mapOf("pid" to setOf(0u), "loyalty" to setOf(0u)), options = mapOf(0u to 0u, 1u to 0u))
+            ).exceptionOrNull()
+        )
+    }
+
+    /** Every required credential set has to be satisfied (OpenID4VP 1.0, 6.4.2). */
+    @Test
+    fun rejectsADcqlSelectionMissingARequiredSet() {
+        val matching = dcqlMatchingResult(
+            credentialQueryIds = listOf("pid", "loyalty"),
+            credentialSets = """[ { "options": [ ["pid"] ] }, { "options": [ ["loyalty"] ], "required": false } ]""",
+        )
+
+        val result = matching.checkSelection(selection(mapOf("loyalty" to setOf(0u)), options = mapOf(1u to 0u)))
+
+        assertTrue(result.isFailure)
+    }
+
+    /** The final page shows every credential query credentials are chosen for, so each one has to be presented. */
+    @Test
+    fun rejectsDcqlCredentialsChosenOutsideTheChosenOptions() {
+        val matching = dcqlMatchingResult(
+            credentialQueryIds = listOf("pid", "mdl"),
+            credentialSets = """[ { "options": [ ["pid"], ["mdl"] ] } ]""",
+        )
+
+        val result = matching.checkSelection(
+            selection(mapOf("pid" to setOf(0u), "mdl" to setOf(0u)), options = mapOf(0u to 0u))
+        )
+
+        assertTrue(result.isFailure)
+    }
+
+    /**
+     * The option the user chose of a credential set is presented, also if the credential queries chosen for another set
+     * satisfy another option of it, which DCQL allows, as a set needs one option satisfied only (OpenID4VP 1.0, 6.4.2).
+     */
+    @Test
+    fun keepsTheChosenDcqlOptionIfOtherChoicesSatisfyAnotherOne() {
+        val matching = dcqlMatchingResult(
+            credentialQueryIds = listOf("a", "b", "c", "d"),
+            credentialSets = """[ { "options": [ ["a"], ["b"] ] }, { "options": [ ["c"], ["a", "d"] ] } ]""",
+        )
+
+        val result = matching.checkSelection(
+            selection(
+                mapOf("b" to setOf(0u), "a" to setOf(0u), "d" to setOf(0u)),
+                options = mapOf(0u to 1u, 1u to 1u),
+            )
+        )
+
+        assertNull(result.exceptionOrNull())
+    }
+
+    /** A DCQL query of SD-JWT credential queries, each of which one credential matches, with [credentialSets]. */
+    private fun dcqlMatchingResult(
+        credentialQueryIds: List<String>,
+        credentialSets: String,
+    ): HolderDCQLQueryMatchingResult<String> {
+        val credentials = credentialQueryIds.joinToString(",") {
+            """{ "id": "$it", "format": "dc+sd-jwt", "meta": { "vct_values": ["urn:test:$it"] } }"""
+        }
+        val query = Json.decodeFromString<DCQLQuery>(
+            """{ "credentials": [$credentials], "credential_sets": $credentialSets }"""
+        )
+        return HolderDCQLQueryMatchingResult(
+            dcqlQueryMatchingResult = DCQLQueryMatchingResult(
+                query.credentials.associate {
+                    it.id to listOf(KmmResult.success(DCQLCredentialQueryMatchingResult.AllClaimsMatchingResult))
+                }
+            ),
+            credentials = listOf("credential"),
+            dcqlQuery = query,
+        )
+    }
+
     private fun selection(submissionIndices: Map<String, Set<UInt>>, options: Map<UInt, UInt?> = emptyMap()) =
         PresentationBuilderSelection(submissionIndices = submissionIndices, credentialSetOptions = options)
 }
