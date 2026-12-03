@@ -129,6 +129,25 @@ picks a credential of any of them; as the picker can not prevent a choice in one
 satisfies a document set of another use case, the patch consolidates them only if no document
 request is shared between use cases. DCQL queries are matched as before.
 
+`vary-multiple-credentials.patch` lets the user present one or all of the matching credentials
+of a DCQL credential query with `multiple`, or of an ISO mdoc document request with
+`uniqueDocSetRequired` false, which the matcher treats the same. Such a query allows one or several
+credentials (OpenID4VP 1.0, 6.1), but upstream offers each match in a picker entry of its own, and
+the picker requires a credential for every entry, so the user can only present all of them. The
+patch offers the matches in one entry, to present one of them, and then in an entry each, to
+present all of them, as alternative combinations; a subset of several of them is not offered, as
+that would take a combination for each subset. For an ISO request, both are one document set of its
+use case, and a document request that several chosen use cases share is offered the same way for
+all of them.
+
+`version-independent-doc-request-info.patch` reads `uniqueDocSetRequired` and `zkRequest` of
+the `DocRequestInfo` of each document request (ISO/IEC DIS 18013-5:2026, 10.2.4) whatever the
+version of the device request. Upstream reads them only for version 1.1, but the version is 1.1
+only if `deviceRequestInfo` or `readerAuthAll` is present (ibid., 10.2.2), so a version 1.0
+request, as VC-K makes without use cases and `readerAuthAll`, may contain them too, as it
+contains the `alternativeDataElements` and `issuerIdentifiers` that upstream reads for every
+version. `nonKeyBoundSupported` and `transactionData` are still read only for version 1.1.
+
 ## Host regression checks
 
 From the repository root, with installed GCC/G++:
@@ -145,7 +164,9 @@ malformed paths next to alternative claim sets, missing paths,
 empty containers and JSON null, scalar types, long and empty values, safe-integer boundaries,
 malformed trees/paths/values, distinct result caches and stable pointers, mdoc and query IDs.
 It also checks which picker combinations the use cases of an ISO mdoc device request yield, see
-`use-case-combinations.patch`.
+`use-case-combinations.patch`, and which a DCQL credential query with `multiple` yields, see
+`vary-multiple-credentials.patch`, and which `DocRequestInfo` keys a device request of version
+1.0 and 1.1 yields, see `version-independent-doc-request-info.patch`.
 The host GCC invocation supplies the Clang `__has_feature` fallback used by bundled cppbor;
 unused picker integration sections are discarded by the linker. This is not a WASM runtime test.
 

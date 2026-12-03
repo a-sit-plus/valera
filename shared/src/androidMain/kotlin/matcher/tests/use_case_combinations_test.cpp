@@ -34,6 +34,22 @@ static DcqlResponseCredentialSet useCase(bool mandatory, const std::vector<std::
     return DcqlResponseCredentialSet{!mandatory, options};
 }
 
+// The document set of document request 0, which allows several documents, and the further docRequests, offered as
+// DcqlQuery::execute() does: credentials 6 and 7 for document request 0 in one entry, to present one of them, then in
+// an entry each, to present both, see memberAlternatives() in dcql.cpp
+static std::vector<DcqlResponseCredentialSetOption> severalDocumentsSet(const std::vector<size_t>& docRequests) {
+    auto match = [](size_t credentialIndex) {
+        return DcqlResponseCredentialSetOptionMemberMatch{credential(credentialIndex), {}, docRequest(0)};
+    };
+    auto oneOf = documentSet(docRequests);
+    oneOf.members.insert(oneOf.members.begin(), DcqlResponseCredentialSetOptionMember{{match(6), match(7)}});
+    auto each = documentSet(docRequests);
+    each.members.insert(each.members.begin(), {
+            DcqlResponseCredentialSetOptionMember{{match(6)}}, DcqlResponseCredentialSetOptionMember{{match(7)}}
+    });
+    return {oneOf, each};
+}
+
 // Each combination as the document requests each of its picker entries offers credentials for
 using Entries = std::vector<std::set<std::string>>;
 
@@ -80,6 +96,24 @@ int main() {
     assert((combinations({useCase(true, {{0}}), useCase(false, {{0, 1}})}) == std::vector<Entries>{
             {{"cred0"}, {"cred1"}},
             {{"cred0"}},
+    })); ++checks;
+
+    // Offering one or several documents for a document request is one document set
+    assert((combinations({DcqlResponseCredentialSet{false, severalDocumentsSet({})}}) == std::vector<Entries>{
+            {{"cred0"}},
+            {{"cred0"}, {"cred0"}},
+    })); ++checks;
+
+    // A document request shared between use cases is offered in the same entries for both, not one of its documents for
+    // one use case and both for the other
+    assert((combinations({
+            DcqlResponseCredentialSet{false, severalDocumentsSet({})},
+            DcqlResponseCredentialSet{true, severalDocumentsSet({1})},
+    }) == std::vector<Entries>{
+            {{"cred0"}, {"cred1"}},
+            {{"cred0"}},
+            {{"cred0"}, {"cred0"}, {"cred1"}},
+            {{"cred0"}, {"cred0"}},
     })); ++checks;
 
     // A DCQL query has no such rule: a credential set needs one option satisfied only (OpenID4VP 1.0, 6.4.2)

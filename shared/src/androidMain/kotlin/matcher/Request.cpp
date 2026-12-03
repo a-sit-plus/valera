@@ -241,24 +241,26 @@ std::unique_ptr<MdocRequest> MdocRequest::parseMdocApi(const std::string& protoc
                     docFormat = docFormatItem->asTstr()->value();
                 }
 
-                if (!isVersion10) {
-                    const auto& uniqueDocSetRequiredItem = riMap->get("uniqueDocSetRequired");
-                    if (uniqueDocSetRequiredItem && uniqueDocSetRequiredItem->asBool()) {
-                        multiple = !uniqueDocSetRequiredItem->asBool()->value();
-                    }
+                // DocRequestInfo keys (ISO/IEC DIS 18013-5:2026, 10.2.4) do not depend on the version, which is 1.1
+                // only with deviceRequestInfo or readerAuthAll (10.2.2), so a version 1.0 request may contain them too
+                const auto& uniqueDocSetRequiredItem = riMap->get("uniqueDocSetRequired");
+                if (uniqueDocSetRequiredItem && uniqueDocSetRequiredItem->asBool()) {
+                    multiple = !uniqueDocSetRequiredItem->asBool()->value();
+                }
 
+                const auto& zkReqItem = riMap->get("zkRequest");
+                if (zkReqItem && zkReqItem->asMap()) {
+                    hasZkRequest = true;
+                    const auto& zkReqFlag = zkReqItem->asMap()->get("zkRequired");
+                    if (zkReqFlag && zkReqFlag->asBool() && zkReqFlag->asBool()->value()) {
+                        zkRequired = true;
+                    }
+                }
+
+                if (!isVersion10) {
                     const auto& nkbsItem = riMap->get("nonKeyBoundSupported");
                     if (nkbsItem && nkbsItem->asBool() && nkbsItem->asBool()->value()) {
                         nonKeyBoundSupported = true;
-                    }
-
-                    const auto& zkReqItem = riMap->get("zkRequest");
-                    if (zkReqItem && zkReqItem->asMap()) {
-                        hasZkRequest = true;
-                        const auto& zkReqFlag = zkReqItem->asMap()->get("zkRequired");
-                        if (zkReqFlag && zkReqFlag->asBool() && zkReqFlag->asBool()->value()) {
-                            zkRequired = true;
-                        }
                     }
 
                     const auto& txDataItem = riMap->get("transactionData");
