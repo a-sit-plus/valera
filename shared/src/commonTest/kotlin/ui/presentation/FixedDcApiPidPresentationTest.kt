@@ -17,11 +17,13 @@ import at.asitplus.wallet.lib.agent.IssuerAgent
 import at.asitplus.wallet.lib.agent.PresentationRequestParameters
 import at.asitplus.wallet.lib.agent.PresentationResponseParameters
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.agent.filterCredentials
 import at.asitplus.wallet.lib.agent.toStoreCredentialInput
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.data.IsoMdocFallbackCredentialScheme
 import at.asitplus.wallet.lib.data.rfc3986.toUri
+import at.asitplus.wallet.lib.openid.calcDcApiId
 import data.storage.DummyDataStoreService
 import data.storage.PersistentSubjectCredentialStore
 import kotlinx.coroutines.test.runTest
@@ -79,12 +81,11 @@ class FixedDcApiPidPresentationTest {
         )
         val selectedPid = holder.getCredentials().orEmpty().single()
         // As main.android.kt reads it from the entry the user selected in the system picker
-        val selection = DCAPICredentialQuerySelection(selectedPid.getDcApiId(), selectedQuery)
+        val selection = DCAPICredentialQuerySelection(selectedPid.calcDcApiId(), selectedQuery)
         val matching = assertIs<DCQLMatchingResult<SubjectCredentialStore.StoreEntry>>(
-            holder.matchPresentationRequestAgainstCredentialStore(
-                presentationRequest,
-                filterByIds = listOf(selectedPid.getDcApiId()),
-            ).getOrThrow()
+            // As DcApiHolder.getMatchingCredentials restricts it to the credentials the system selected
+            holder.matchPresentationRequestAgainstCredentialStore(presentationRequest).getOrThrow()
+                .filterCredentials { it.calcDcApiId() == selection.credentialId }
         )
         // Both ISO mdoc queries match the PID, so our matching alone can not tell which one the user agreed to
         assertEquals(
@@ -93,7 +94,8 @@ class FixedDcApiPidPresentationTest {
                 .toSet(),
         )
 
-        val submissions = matching.toFixedDcApiSubmissions(listOf(selection)) { it.getDcApiId() }.getOrThrow()
+        val submissions = matching
+            .toFixedDcApiSubmissions(listOf(selection)) { it.calcDcApiId() }.getOrThrow()
         assertEquals(setOf(DCQLCredentialQueryIdentifier(selectedQuery)), submissions.keys)
 
         val response = holder.createPresentation(

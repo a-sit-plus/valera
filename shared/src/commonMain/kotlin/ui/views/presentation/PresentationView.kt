@@ -1,6 +1,5 @@
 package ui.views.presentation
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import at.asitplus.valera.resources.presentation_initialised
 import at.asitplus.valera.resources.presentation_missing_permission
 import at.asitplus.valera.resources.presentation_permission_required
 import at.asitplus.valera.resources.presentation_waiting_for_request
-import at.asitplus.wallet.app.common.SnackbarService
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.presentation.MdocPresentmentMechanism
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
@@ -70,13 +68,12 @@ import kotlin.time.Duration.Companion.seconds
  * @param presentationViewModel the [PresentationViewModel] to use.
  * @param onPresentmentComplete called when the presentment is complete.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PresentationView(
     presentationViewModel: PresentationViewModel,
     onPresentmentComplete: () -> Unit,
     coroutineScope: CoroutineScope,
-    snackbarService: SnackbarService,
     onError: (Throwable) -> Unit,
     trustListService: TrustListService
 ) {

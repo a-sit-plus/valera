@@ -264,7 +264,7 @@ private fun TransientFlowNavHost(
             intentState = intentState,
         )
 
-        composable<LocalPresentationAuthenticationConsentRoute> { backStackEntry ->
+        composable<LocalPresentationAuthenticationConsentRoute> {
             val activeSession = remember {
                 localPresentmentSessionCoordinator.activeSession()?.also { session ->
                     localPresentmentSessionCoordinator.markUiAttached(session.sessionId)
@@ -302,7 +302,6 @@ private fun TransientFlowNavHost(
                         navigator.popToInvoker()
                     },
                     coroutineScope = walletMain.scope,
-                    walletMain.snackbarService,
                     onError = { e ->
                         activeSession?.let { session ->
                             localPresentmentSessionCoordinator.finishSession(

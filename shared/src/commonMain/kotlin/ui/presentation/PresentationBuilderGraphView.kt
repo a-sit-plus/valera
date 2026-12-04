@@ -24,12 +24,13 @@ import at.asitplus.wallet.app.common.LoadingMessageKey
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.dcapi.DCAPICredentialQuerySelection
+import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.app.common.zkMode
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.HolderDCQLQueryMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
-import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.openid.calcDcApiId
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.stringResource
@@ -44,9 +45,9 @@ import ui.views.authentication.AuthenticationNoCredentialView
 import kotlin.time.Duration.Companion.seconds
 
 internal typealias FixedDcApiSubmissions<Credential> = Map<
-    DCQLCredentialQueryIdentifier,
-    List<DCQLCredentialSubmissionOption<Credential>>,
->
+        DCQLCredentialQueryIdentifier,
+        List<DCQLCredentialSubmissionOption<Credential>>,
+        >
 
 @ExperimentalMaterial3Api
 @Composable
@@ -102,17 +103,15 @@ fun PresentationBuilderGraphView(
                         queryMatchingResult.logNonMatchingCredentials()
                     }
                     if (fixedCredentialSelection) {
-                        val fixedSubmissionsResult = queryMatchingResult.toFixedDcApiSubmissions(
+                        val fixedSubmissions = queryMatchingResult.toFixedDcApiSubmissions(
                             credentialQuerySelections = fixedCredentialQuerySelections,
-                            dcApiId = { it.getDcApiId() },
-                        )
-                        fixedSubmissionsResult.exceptionOrNull()?.let { throwable ->
+                            dcApiId = { it.calcDcApiId() },
+                        ).getOrElse { throwable ->
                             LaunchedEffect(throwable.message) {
                                 onError(throwable)
                             }
                             return
                         }
-                        val fixedSubmissions = fixedSubmissionsResult.getOrThrow()
                         val fixedSubmissionCards = try {
                             fixedSubmissions.toSelectableCredentialSubmissionCards(
                                 selectionProvider = selectionProvider.value,
@@ -175,9 +174,7 @@ fun PresentationBuilderGraphView(
                     }
                 }
 
-                is IsoDeviceRetrievalMatchingResult -> if (
-                    queryMatchingResult.matchingResult.cannotBeSatisfied()
-                ) {
+                is IsoDeviceRetrievalMatchingResult -> if (queryMatchingResult.matchingResult.cannotBeSatisfied()) {
                     AuthenticationNoCredentialView(
                         AuthenticationNoCredentialViewModel(
                             navigateToHomeScreen = onNavigateUp,
@@ -185,14 +182,14 @@ fun PresentationBuilderGraphView(
                     )
                 } else {
                     if (fixedCredentialSelection) {
-                        val fixedSubmissionsResult = queryMatchingResult.toFixedDcApiSubmissions(
+                        val fixedSubmissions = queryMatchingResult.toFixedDcApiSubmissions(
                             credentialQuerySelections = fixedCredentialQuerySelections,
-                            dcApiId = { it.getDcApiId() },
+                            dcApiId = { it.calcDcApiId() },
                             issuerSignedElements = { it.issuerSignedElements() },
-                        )
-                        val fixedSubmissions = fixedSubmissionsResult.getOrNull()
-                        if (fixedSubmissions == null) {
-                            LaunchedEffect(Unit) { onError(requireNotNull(fixedSubmissionsResult.exceptionOrNull())) }
+                        ).getOrElse { throwable ->
+                            LaunchedEffect(throwable.message) {
+                                onError(throwable)
+                            }
                             return
                         }
                         IsoDeviceRequestFinalizationPageContent(
@@ -377,7 +374,7 @@ private fun <Credential : Any> DCQLMatchingResult<Credential>.toSelectedSubmissi
 }
 
 private fun <Credential : Any> DCQLMatchingResult<Credential>.toFirstSatisfiableOptionSubmissions():
-    FixedDcApiSubmissions<Credential> {
+        FixedDcApiSubmissions<Credential> {
     val dcqlQuery = presentationRequest.dcqlQuery
     val queriesAllowingMultiple = dcqlQuery.credentials
         .filter { it.multiple }

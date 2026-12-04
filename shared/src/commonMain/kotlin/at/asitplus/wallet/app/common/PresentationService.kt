@@ -32,7 +32,7 @@ class PresentationService(
     private val relyingPartyValidator: RelyingPartyValidator,
 ) {
     private val client = httpService.buildHttpClient()
-    private val presentationService = OpenId4VpKtorHolder(
+    private val openId4VpKtorHolder = OpenId4VpKtorHolder(
         httpClient = client,
         keyMaterial = keyMaterial,
         holder = holderAgent,
@@ -54,18 +54,18 @@ class PresentationService(
      */
     suspend fun startAuthorizationResponsePreparation(input: String) =
         withContext(Dispatchers.Default) {
-            presentationService.startAuthorizationResponsePreparation(input, ValidationPolicies.strict)
+            openId4VpKtorHolder.startAuthorizationResponsePreparation(input, ValidationPolicies.strict)
         }
 
     /** Validates [input] under [ValidationPolicies.strict], see the overload taking a string. */
     suspend fun startAuthorizationResponsePreparation(input: RequestParametersFrom<AuthenticationRequestParameters>) =
         withContext(Dispatchers.Default) {
-            presentationService.startAuthorizationResponsePreparation(input, ValidationPolicies.strict)
+            openId4VpKtorHolder.startAuthorizationResponsePreparation(input, ValidationPolicies.strict)
         }
 
     suspend fun getMatchingCredentials(
         preparationState: AuthorizationResponsePreparationState
-    ) = presentationService.getMatchingCredentials(preparationState)
+    ) = openId4VpKtorHolder.getMatchingCredentials(preparationState)
 
     /**
      * Validates the relying party of the proximity request [deviceRequest] under [ValidationPolicies.strict]: its
@@ -79,18 +79,18 @@ class PresentationService(
     /** Validates [request] under [ValidationPolicies.strict], returning its report next to the state. */
     suspend fun prepareDcApiRequest(request: RequestParametersFrom.DcApiRequest) =
         withContext(Dispatchers.Default) {
-            presentationService.prepareDcApiRequest(request, ValidationPolicies.strict)
+            openId4VpKtorHolder.prepareDcApiRequest(request, ValidationPolicies.strict)
         }
 
     suspend fun getMatchingCredentials(preparationState: DcApiPreparationState) =
-        presentationService.getMatchingCredentials(preparationState)
+        openId4VpKtorHolder.getMatchingCredentials(preparationState)
 
     suspend fun finalizeAuthorizationResponse(
         credentialPresentation: CredentialPresentation,
         preparationState: AuthorizationResponsePreparationState,
     ): OpenId4VpKtorHolder.AuthenticationResult {
         LongfellowZkRegistration.ensureRegisteredFor(credentialPresentation)
-        return presentationService.finalizeAuthorizationResponse(
+        return openId4VpKtorHolder.finalizeAuthorizationResponse(
             credentialPresentation = credentialPresentation,
             preparationState = preparationState
         ).getOrThrow()
@@ -102,7 +102,7 @@ class PresentationService(
     ) {
         Napier.d("Finalizing DCAPI response")
         LongfellowZkRegistration.ensureRegisteredFor(credentialPresentation)
-        val response = presentationService.finalizeDcApiResponse(
+        val response = openId4VpKtorHolder.finalizeDcApiResponse(
             state = preparationState,
             credentialPresentation = credentialPresentation,
         ).getOrThrow()

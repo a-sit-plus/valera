@@ -558,7 +558,6 @@ private fun WalletNavHost(
                         navigator.popToInvoker()
                     },
                     coroutineScope = walletMain.scope,
-                    walletMain.snackbarService,
                     onError = { e ->
                         activeSession?.let { session ->
                             localPresentmentSessionCoordinator.finishSession(

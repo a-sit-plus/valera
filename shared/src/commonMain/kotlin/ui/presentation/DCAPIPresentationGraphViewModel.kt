@@ -16,8 +16,8 @@ import at.asitplus.wallet.app.common.validation.integrityRejection
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
-import at.asitplus.wallet.lib.openid.DcApiPreparationState
 import at.asitplus.wallet.lib.oidvci.OAuth2Exception
+import at.asitplus.wallet.lib.openid.DcApiPreparationState
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,13 +64,12 @@ class DCAPIPresentationGraphViewModel(
                 )
                 // The user is warned about the relying party, but a request that failed its integrity is rejected
                 if (relyingPartyValidation.outcome?.integrityFailed == true) {
-                    throw validation.validationReport?.integrityRejection()
+                    throw validation.validationReport.integrityRejection()
                         ?: OAuth2Exception.InvalidRequest("The request has been rejected")
                 }
                 val preparationState = validation.preparationState
-                val matchingResult = walletMain.presentationService.getMatchingCredentials(
-                    preparationState
-                ).getOrThrow()
+                val matchingResult =
+                    walletMain.presentationService.getMatchingCredentials(preparationState).getOrThrow()
                 UiStateSuccess(
                     DcApiPresentationUiState(
                         preparationState = preparationState,

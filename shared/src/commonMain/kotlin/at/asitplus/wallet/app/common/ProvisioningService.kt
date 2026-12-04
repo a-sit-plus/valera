@@ -59,7 +59,6 @@ import data.storage.WalletSubjectCredentialStore
 import data.storage.persistentStringMapStore
 import io.github.aakira.napier.Napier
 import io.ktor.http.URLBuilder
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +70,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import ui.navigation.IntentService
+import kotlin.time.Duration.Companion.milliseconds
 
 
 class ProvisioningService(
@@ -172,9 +172,13 @@ class ProvisioningService(
         vciClientCached = null
     }
 
-    private suspend fun vciClient(): OpenId4VciClient = vciClientCached ?: OpenId4VciClient(
+    private fun vciClient(clientId: String): OpenId4VciClient = vciClientCached ?: OpenId4VciClient(
         proofCreators = listOf(
-            JwtProofCreator(keyMaterial = keyMaterial, loadKeyAttestation = attestationService::loadKeyAttestation),
+            JwtProofCreator(
+                keyMaterial = keyMaterial,
+                loadKeyAttestation = attestationService::loadKeyAttestation,
+                clientId = clientId
+            ),
             AttestationProofCreator(attestationService::loadKeyAttestation),
         ),
     ).also { vciClientCached = it }
@@ -228,7 +232,7 @@ class ProvisioningService(
         OpenId4VciKtorClient(
             httpClient = client,
             oauth2Client = oAuth2Client,
-            vciClient = vciClient(),
+            vciClient = vciClient(clientId),
             clientAttestation = clientAttestation,
             dpopKeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
             issuerMetadataValidator = issuerMetadataValidator,
@@ -517,7 +521,7 @@ class ProvisioningService(
         when {
             outcome.integrityFailed || prepared.validation.unacceptedCredential == null ->
                 throw report.integrityRejection() ?: report.rejection()
-                    ?: IllegalStateException("The credential has not been stored")
+                ?: IllegalStateException("The credential has not been stored")
 
             underReview != null && report.needsReview() -> null.also {
                 underReview += PendingCredentialReview.Entry(prepared, scheme, outcome)

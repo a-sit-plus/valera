@@ -1,6 +1,7 @@
 package ui.presentation
 
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
+import at.asitplus.wallet.lib.agent.HolderDCQLQueryMatchingResult
 import at.asitplus.wallet.lib.agent.HolderIsoDeviceRetrievalQueryMatchingResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,3 +43,10 @@ fun <Credential : Any> CredentialMatchingResult<Credential>.toCredentialSelectio
  * A document request that only an optional use case asks for may lack one.
  */
 internal fun HolderIsoDeviceRetrievalQueryMatchingResult<*>.cannotBeSatisfied() = toDefaultSubmission().isFailure
+
+/**
+ * True when the request cannot be answered at all, which routes to the no-credential screen: no option of a required
+ * credential set, or, without credential sets, not every credential query has a matching credential (OpenID4VP 1.0,
+ * 6.4.2), which is when VC-K finds no default submission. Matching itself succeeds for such a query, with no matches.
+ */
+internal fun HolderDCQLQueryMatchingResult<*>.cannotBeSatisfied() = toDefaultSubmission().isFailure

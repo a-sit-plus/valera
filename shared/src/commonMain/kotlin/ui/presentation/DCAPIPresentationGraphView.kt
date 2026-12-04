@@ -4,14 +4,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
+import at.asitplus.wallet.lib.openid.calcDcApiId
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.scope.Scope
 
-@OptIn(ExperimentalComposeUiApi::class)
 @ExperimentalMaterial3Api
 @Composable
 fun DCAPIPresentationGraphView(
@@ -45,13 +44,13 @@ fun DCAPIPresentationGraphView(
     val selectedQueryKeys = if (dcApiRequest.credentialIds?.isNotEmpty() == true) {
         when (queryMatchingResult) {
             is DCQLMatchingResult -> queryMatchingResult
-                .toFixedDcApiSubmissions(credentialQuerySelections) { it.getDcApiId() }
+                .toFixedDcApiSubmissions(credentialQuerySelections) { it.calcDcApiId() }
                 .getOrNull()?.keys?.map { it.string }
 
             is IsoDeviceRetrievalMatchingResult -> queryMatchingResult
                 .toFixedDcApiSubmissions(
                     credentialQuerySelections = credentialQuerySelections,
-                    dcApiId = { it.getDcApiId() },
+                    dcApiId = { it.calcDcApiId() },
                     issuerSignedElements = { it.issuerSignedElements() },
                 )
                 .getOrNull()?.keys?.map { it.toQueryKey() }

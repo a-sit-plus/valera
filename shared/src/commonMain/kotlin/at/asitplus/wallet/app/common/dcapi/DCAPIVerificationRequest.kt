@@ -23,7 +23,7 @@ data class DCAPIVerificationRequest(
  */
 @Serializable
 data class DCAPICredentialQuerySelection(
-    /** The DC API identifier of the stored credential, see `SubjectCredentialStore.StoreEntry.getDcApiId` */
+    /** The DC API identifier of the stored credential, see `SubjectCredentialStore.StoreEntry.calcDcApiId` */
     val credentialId: String,
     val credentialQueryId: String,
 )

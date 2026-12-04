@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -68,10 +68,8 @@ fun RefreshCredentialsView(
             }
         } else {
             LazyColumn(Modifier.weight(1f)) {
-                itemsIndexed(
-                    items = items,
-                    key = { index, item -> "${item.entry.getDcApiId()}-$index" }
-                ) { _, item ->
+                // One item per stored credential, see CredentialValidityService.requestRefreshmentBatch
+                items(items = items, key = { it.storeEntryId }) { item ->
                     RefreshItemRow(
                         item = item,
                         onRefresh = { onRefreshItem(item) },
@@ -119,9 +117,11 @@ fun RefreshItemRow(
             RefreshStatus.InProgress -> {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             }
+
             RefreshStatus.Succeeded -> {
                 TextButton(onClick = onRemove) { Text(stringResource(Res.string.button_dismiss)) }
             }
+
             else -> {
                 Row {
                     TextButton(onClick = onRemove) { Text(stringResource(Res.string.button_dismiss)) }

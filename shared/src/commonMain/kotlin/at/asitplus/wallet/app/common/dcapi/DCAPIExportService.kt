@@ -1,7 +1,6 @@
 package at.asitplus.wallet.app.common.dcapi
 
 import androidx.compose.ui.graphics.ImageBitmap
-import at.asitplus.catching
 import at.asitplus.catchingUnwrapped
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.app_display_name
@@ -16,9 +15,11 @@ import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isEu
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isMdl
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.uiLabelNonCompose
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
+import at.asitplus.wallet.lib.agent.SubjectCredentialStore.StoreEntry.*
 import at.asitplus.wallet.lib.data.CredentialScheme
 import at.asitplus.wallet.lib.data.IsoMdocFallbackCredentialScheme
 import at.asitplus.wallet.lib.data.SdJwtFallbackCredentialScheme
+import at.asitplus.wallet.lib.openid.calcDcApiId
 import data.credentials.CredentialAdapter.Companion.toComplexJson
 import data.credentials.CredentialAdapter.Companion.toNamespaceAttributeMap
 import data.credentials.EuPidCredentialAdapter
@@ -51,7 +52,7 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
     }
 
     private suspend fun SubjectCredentialStore.StoreEntry.toCredentialEntry(): CredentialEntry? {
-        if (this is SubjectCredentialStore.StoreEntry.Vc) return null
+        if (this is Vc) return null
 
         val scheme = catchingUnwrapped { resolveScheme() }
             .onFailure {
@@ -60,7 +61,7 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
             .getOrElse { fallbackScheme() }
 
         return when (this) {
-            is SubjectCredentialStore.StoreEntry.SdJwt -> CredentialEntry(
+            is SdJwt -> CredentialEntry(
                 title = scheme.uiLabelNonCompose(),
                 subtitle = getString(Res.string.app_display_name),
                 bitmap = extractPicture(scheme),
@@ -68,7 +69,7 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
                 noClaimsRequestedText = getString(Res.string.text_label_mandatory_attributes),
             )
 
-            is SubjectCredentialStore.StoreEntry.Iso -> CredentialEntry(
+            is Iso -> CredentialEntry(
                 title = scheme.uiLabelNonCompose(),
                 subtitle = getString(Res.string.app_display_name),
                 bitmap = extractPicture(scheme),
@@ -76,24 +77,24 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
                 noClaimsRequestedText = getString(Res.string.text_label_mandatory_attributes),
             )
 
-            is SubjectCredentialStore.StoreEntry.Vc -> null
+            is Vc -> null
         }
     }
 
-    private suspend fun SubjectCredentialStore.StoreEntry.Iso.toIsoEntry(
+    private fun Iso.toIsoEntry(
         scheme: CredentialScheme,
     ): IsoMdocEntry = IsoMdocEntry(
-        id = getDcApiId(),
+        id = calcDcApiId(),
         docType = schemeIdentifier,
         isoNamespaces = toNamespaceAttributeMap()?.let {
             IsoMdocEntry.isoNamespacesFromNamespaceAttributeMap(it) { path -> scheme.metadataLabel(path) }
         } ?: mapOf()
     )
 
-    private suspend fun SubjectCredentialStore.StoreEntry.SdJwt.toSdJwtEntry(
+    private fun SdJwt.toSdJwtEntry(
         scheme: CredentialScheme,
     ): SdJwtEntry = SdJwtEntry.fromJson(
-        jwtId = getDcApiId(),
+        jwtId = calcDcApiId(),
         verifiableCredentialType = schemeIdentifier,
         claims = requireNotNull(toComplexJson()) { "Unable to reconstruct SD-JWT claims for DC API export" },
         attributeLabel = { path -> scheme.metadataLabel(path) },
@@ -109,8 +110,8 @@ class DCAPIExportService(private val platformAdapter: PlatformAdapter) {
     }
 
     private fun SubjectCredentialStore.StoreEntry.fallbackScheme(): CredentialScheme = when (this) {
-        is SubjectCredentialStore.StoreEntry.SdJwt -> SdJwtFallbackCredentialScheme(schemeIdentifier)
-        is SubjectCredentialStore.StoreEntry.Iso -> IsoMdocFallbackCredentialScheme(schemeIdentifier)
-        is SubjectCredentialStore.StoreEntry.Vc -> error("JWT VC credentials are not registered with the DC API")
+        is SdJwt -> SdJwtFallbackCredentialScheme(schemeIdentifier)
+        is Iso -> IsoMdocFallbackCredentialScheme(schemeIdentifier)
+        is Vc -> error("JWT VC credentials are not registered with the DC API")
     }
 }
