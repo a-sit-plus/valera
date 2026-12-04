@@ -36,6 +36,7 @@
  * Presentation: Leave the same gaps around the headings of the first and the final page as on the selection pages, instead of twice as much below them and none above the heading of the final page
  * Presentation: Title “Requested data” and “Available data” on the credential selection pages as the sections of the first page, and write “Requested data” in sentence case everywhere
  * Presentation: On the final page, highlight inside each credential's card that it is proven with zero knowledge (if possible), instead of a “Plain”/“Try ZK”/“Enforce ZK” badge above the card; a plain mdoc is no longer marked there
+ * Credential details and presentation: Do not show whether the issuer is trusted in a banner, nor the issuer trust details (the issuer, its trust status, and the fingerprint and validity of its certificate) among the technical details, as the validation report already warns about an untrusted issuer; the credential details show “Evaluating credential…” until the report is available, instead of “Evaluating Trust…”
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0

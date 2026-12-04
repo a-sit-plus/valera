@@ -21,7 +21,6 @@ import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
 import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
-import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
 import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
@@ -39,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.buildJsonObject
 import org.koin.compose.koinInject
 import ui.composables.credentials.CredentialSelectionCardHeader
@@ -59,7 +57,6 @@ fun DCQLCredentialQuerySubmissionSelectionOption(
     allowMultiSelection: Boolean,
     option: DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
-    trustListService: TrustListService,
     onLoadingChanged: (Boolean) -> Unit = {},
     onError: (Throwable) -> Unit = {},
     /** How the verifier asks for the credential, shown in the card unless [ZkMode.UNKNOWN]. */
@@ -77,7 +74,6 @@ fun DCQLCredentialQuerySubmissionSelectionOption(
         )
     },
     freshnessState = freshnessState,
-    trustListService = trustListService,
     onLoadingChanged = onLoadingChanged,
     onError = onError,
     zkMode = zkMode,
@@ -93,7 +89,6 @@ fun IsoDocRequestSubmissionSelectionOption(
     allowMultiSelection: Boolean,
     option: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
-    trustListService: TrustListService,
     onLoadingChanged: (Boolean) -> Unit = {},
     onError: (Throwable) -> Unit = {},
     /** How the verifier asks for the credential, shown in the card unless [ZkMode.UNKNOWN]. */
@@ -115,7 +110,6 @@ fun IsoDocRequestSubmissionSelectionOption(
         )
     },
     freshnessState = freshnessState,
-    trustListService = trustListService,
     onLoadingChanged = onLoadingChanged,
     onError = onError,
     zkMode = zkMode,
@@ -136,7 +130,6 @@ private fun CredentialSubmissionSelectionOption(
     disclosure: Any,
     labelAttributes: (CredentialAdapter) -> List<Pair<String, Attribute?>>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
-    trustListService: TrustListService,
     onLoadingChanged: (Boolean) -> Unit,
     onError: (Throwable) -> Unit,
     zkMode: ZkMode,
@@ -178,10 +171,6 @@ private fun CredentialSubmissionSelectionOption(
     val preview = previewState as? CredentialPreviewState.Ready ?: return
     val displayCredential = preview.resolvedCredential
 
-    val trustState by trustListService
-        .observeTrustStateForEntry(flowOf(displayCredential))
-        .collectAsState(initial = TrustState.EVALUATING)
-
     CredentialSelectionCardLayout(
         isError = when (val it = credentialFreshnessValidationState) {
             is CredentialFreshnessValidationStateUiModel.Done -> !it.credentialFreshnessSummary.isNotBad
@@ -200,10 +189,6 @@ private fun CredentialSubmissionSelectionOption(
             allowMultiSelection = allowMultiSelection,
         )
 
-        TrustStatusBanner(
-            trustState = trustState,
-            modifier = Modifier.padding(vertical = 12.dp)
-        )
         ZkModeBanner(zkMode, Modifier.padding(bottom = 12.dp))
 
         CredentialSummaryCardContent(preview.credentialAdapter)

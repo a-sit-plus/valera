@@ -476,8 +476,6 @@
     <string name="text_label_attestation_user_authentication">User authentication</string>
 
     <!-- Trust Evaluation -->
-    <string name="trust_status_trusted">Trusted Issuer</string>
-    <string name="trust_status_untrusted">Untrusted Issuer</string>
     <string name="trust_status_unknown">Trust Status Unknown</string>
     <string name="trust_status_evaluating">Evaluating Trust…</string>
     <string name="trust_status_trusted_verifier">Trusted Relying Party</string>
@@ -485,11 +483,6 @@
     <string name="trust_status_title">Trust State</string>
     <string name="trust_status_title_preliminary">Trust State (preliminary)</string>
 
-    <string name="section_heading_issuer_trust">Issuer Trust Details</string>
-    <string name="section_heading_issuer_trust_icon_text">ITD</string>
-    <string name="text_label_issued_by">Issuer</string>
-    <string name="text_label_trust_status">Status</string>
-    <string name="text_label_thumbprint">Fingerprint</string>
     <string name="text_label_trust_list_stage_acceptance">Acceptance</string>
     <string name="text_label_trust_list_stage_development">Development</string>
     <string name="text_label_trust_list_stage_production">Production</string>
@@ -512,6 +505,7 @@
     <string name="validation_summary_passed">All checks passed</string>
     <string name="validation_summary_warning">Not all checks passed</string>
     <string name="validation_summary_failed">Validation failed</string>
+    <string name="validation_summary_evaluating">Evaluating credential…</string>
     <string name="validation_details">Details of the validation</string>
     <string name="validation_headline">%1$s: %2$s</string>
     <string name="validation_artifact_credential">Credential</string>

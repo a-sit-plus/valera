@@ -116,7 +116,6 @@ fun PresentationBuilderGraphView(
                         val fixedSubmissionCards = try {
                             fixedSubmissions.toSelectableCredentialSubmissionCards(
                                 selectionProvider = selectionProvider.value,
-                                trustListService = trustListService,
                             )
                         } catch (throwable: Throwable) {
                             LaunchedEffect(throwable.message) {
@@ -144,14 +143,10 @@ fun PresentationBuilderGraphView(
                         val presentationRequest = remember(queryMatchingResult, relyingPartyValidation) {
                             queryMatchingResult.toPresentationBuilderRequest(relyingPartyValidation)
                         }
-                        val selectableCredentialSubmissionCards = remember(
-                            selectionProvider.value,
-                            trustListService,
-                        ) {
+                        val selectableCredentialSubmissionCards = remember(selectionProvider.value) {
                             queryMatchingResult.matchingResult.credentialQueryMatches
                                 .toSelectableCredentialSubmissionCards(
                                     selectionProvider = selectionProvider.value,
-                                    trustListService = trustListService,
                                 )
                                 .mapKeys { it.key.string }
                         }
@@ -419,7 +414,6 @@ private fun DCQLMatchingResult<SubjectCredentialStore.StoreEntry>.logNonMatching
 /** Cards of the credentials matching each credential query, see [HolderDCQLQueryMatchingResult.credentialQueryMatches]. */
 private fun Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>>>.toSelectableCredentialSubmissionCards(
     selectionProvider: CredentialSelectionProvider<SubjectCredentialStore.StoreEntry>,
-    trustListService: TrustListService,
 ): Map<DCQLCredentialQueryIdentifier, List<SelectableCredentialSubmissionCard>> {
     val freshnessProvidersByCredential =
         selectionProvider.queryMatchingResult.matchingResult.credentials
@@ -435,7 +429,6 @@ private fun Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOpti
             dcqlCredentialSubmissionCard(
                 option = submission,
                 freshnessState = freshnessState,
-                trustListService = trustListService,
             )
         }
     }
@@ -444,7 +437,6 @@ private fun Map<DCQLCredentialQueryIdentifier, List<DCQLCredentialSubmissionOpti
 private fun dcqlCredentialSubmissionCard(
     option: DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
-    trustListService: TrustListService,
 ) = object : SelectableCredentialSubmissionCard {
     @Composable
     override fun invoke(
@@ -461,7 +453,6 @@ private fun dcqlCredentialSubmissionCard(
             onToggleSelection = onToggleSelection,
             option = option,
             freshnessState = freshnessState,
-            trustListService = trustListService,
             onLoadingChanged = onLoadingChanged,
             onError = onError,
             zkMode = zkMode,

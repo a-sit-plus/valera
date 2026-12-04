@@ -18,6 +18,7 @@ import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -85,6 +86,7 @@ import at.asitplus.valera.resources.validation_finding_unsigned
 import at.asitplus.valera.resources.validation_finding_untrusted
 import at.asitplus.valera.resources.validation_finding_untrusted_source
 import at.asitplus.valera.resources.validation_headline
+import at.asitplus.valera.resources.validation_summary_evaluating
 import at.asitplus.valera.resources.validation_summary_failed
 import at.asitplus.valera.resources.validation_summary_passed
 import at.asitplus.valera.resources.validation_summary_warning
@@ -143,6 +145,28 @@ fun ValidationBanner(outcome: ValidationOutcomeUi, modifier: Modifier = Modifier
                 modifier = Modifier.padding(start = 32.dp, top = 4.dp),
             )
         }
+    }
+}
+
+/** Takes the place of [ValidationBanner] while the validation is still running, without anticipating its verdict. */
+@Composable
+fun ValidationPendingBanner(modifier: Modifier = Modifier) {
+    val content = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(24.dp).padding(2.dp), color = content, strokeWidth = 2.dp)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = stringResource(Res.string.validation_summary_evaluating),
+            color = content,
+            style = MaterialTheme.typography.titleSmall,
+        )
     }
 }
 

@@ -43,7 +43,7 @@ fun IsoPresentationBuilderGraphView(
     val presentationRequest = remember(matchingResult, relyingPartyValidation) {
         matchingResult.toPresentationBuilderRequest(relyingPartyValidation)
     }
-    val selectableCredentialSubmissionCards = remember(matchingResult, credentialFreshnessProviders, trustListService) {
+    val selectableCredentialSubmissionCards = remember(matchingResult, credentialFreshnessProviders) {
         val freshnessByCredential = matchingResult.matchingResult.credentials.zip(credentialFreshnessProviders).toMap()
         matchingResult.matchingResult.docRequestMatches.entries.associate { (id, options) ->
             id.toQueryKey() to options.map { option ->
@@ -52,7 +52,6 @@ fun IsoPresentationBuilderGraphView(
                     freshnessState = requireNotNull(freshnessByCredential[option.credential]) {
                         "No freshness of a credential matching document request $id"
                     },
-                    trustListService = trustListService,
                 )
             }
         }
@@ -84,7 +83,6 @@ fun IsoPresentationBuilderGraphView(
 private fun isoCredentialSubmissionCard(
     option: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
-    trustListService: TrustListService,
 ) = object : SelectableCredentialSubmissionCard {
     @Composable
     override fun invoke(
@@ -101,7 +99,6 @@ private fun isoCredentialSubmissionCard(
             allowMultiSelection = allowMultiSelection,
             option = option,
             freshnessState = freshnessState,
-            trustListService = trustListService,
             onLoadingChanged = onLoadingChanged,
             onError = onError,
             zkMode = zkMode,

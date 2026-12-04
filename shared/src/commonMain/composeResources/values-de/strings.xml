@@ -482,8 +482,6 @@
     <string name="text_label_attestation_user_authentication">Authentifizierung</string>
 
     <!-- Trust Evaluation -->
-    <string name="trust_status_trusted">Vertrauenswürdiger Aussteller</string>
-    <string name="trust_status_untrusted">Nicht vertrauenswürdiger Aussteller</string>
     <string name="trust_status_unknown">Vertrauensstatus unbekannt</string>
     <string name="trust_status_evaluating">Vertrauensstatus wird geprüft…</string>
     <string name="trust_status_trusted_verifier">Vertrauenswürdiger Service Provider</string>
@@ -491,11 +489,6 @@
     <string name="trust_status_title">Vertrauensstatus</string>
     <string name="trust_status_title_preliminary">Vertrauensstatus (vorläufig)</string>
 
-    <string name="section_heading_issuer_trust">Aussteller-Vertrauensdetails</string>
-    <string name="section_heading_issuer_trust_icon_text">ITD</string>
-    <string name="text_label_issued_by">Aussteller</string>
-    <string name="text_label_trust_status">Status</string>
-    <string name="text_label_thumbprint">Fingerabdruck</string>
     <string name="text_label_trust_list_stage_acceptance">Abnahme</string>
     <string name="text_label_trust_list_stage_development">Entwicklung</string>
     <string name="text_label_trust_list_stage_production">Produktion</string>
@@ -518,6 +511,7 @@
     <string name="validation_summary_passed">Alle Prüfungen bestanden</string>
     <string name="validation_summary_warning">Nicht alle Prüfungen bestanden</string>
     <string name="validation_summary_failed">Prüfung fehlgeschlagen</string>
+    <string name="validation_summary_evaluating">Nachweis wird geprüft…</string>
     <string name="validation_details">Details der Prüfung</string>
     <string name="validation_headline">%1$s: %2$s</string>
     <string name="validation_artifact_credential">Nachweis</string>

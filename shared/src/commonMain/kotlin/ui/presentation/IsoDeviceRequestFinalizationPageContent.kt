@@ -25,11 +25,8 @@ import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import data.credentials.labeledDisclosedAttributes
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
 import org.koin.compose.koinInject
 import ui.composables.DisclosedAttribute
-import ui.composables.TrustState
-import ui.composables.TrustStatusBanner
 import ui.composables.ZkModeBanner
 import ui.composables.credentials.CredentialSelectionCardHeader
 import ui.composables.credentials.CredentialSelectionCardLayout
@@ -71,7 +68,6 @@ fun IsoDeviceRequestFinalizationPageContent(
                 IsoSubmissionSummaryCard(
                     disclosure,
                     requireNotNull(freshnessByCredential[disclosure.credential]),
-                    trustListService,
                     matchingResult.presentationRequest.deviceRequest.docRequests[docRequestId.index].zkMode(),
                 )
             }
@@ -83,7 +79,6 @@ fun IsoDeviceRequestFinalizationPageContent(
 private fun IsoSubmissionSummaryCard(
     disclosure: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
     freshnessProvider: StateFlow<CredentialFreshnessValidationStateUiModel>,
-    trustListService: TrustListService,
     zkMode: ZkMode,
     decodeToBitmap: ImageDecoder = koinInject(),
 ) {
@@ -93,8 +88,6 @@ private fun IsoSubmissionSummaryCard(
             .getOrElse { disclosure.credential.toFallbackResolvedCredential() }
     }
     val displayCredential = resolvedCredential ?: return
-    val trustState by trustListService.observeTrustStateForEntry(flowOf(resolvedCredential))
-        .collectAsState(initial = TrustState.EVALUATING)
     val labeledAttributes = disclosure.credential.labeledDisclosedAttributes(
         scheme = displayCredential.scheme,
         disclosedAttributes = disclosure.disclosedElements.map {
@@ -116,7 +109,6 @@ private fun IsoSubmissionSummaryCard(
             modifier = Modifier.fillMaxWidth(),
             allowMultiSelection = false,
         )
-        TrustStatusBanner(trustState, Modifier.fillMaxWidth().padding(vertical = 12.dp))
         ZkModeBanner(zkMode, Modifier.padding(bottom = 12.dp))
         CredentialSummaryCardContent(displayCredential) { decodeToBitmap(it) }
         HorizontalDivider(Modifier.fillMaxWidth())
