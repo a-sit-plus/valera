@@ -12,6 +12,8 @@ import at.asitplus.KmmResult
 import at.asitplus.catching
 import at.asitplus.iso.DocRequestId
 import at.asitplus.iso.DocRequestSubmissionOption
+import at.asitplus.iso.ElementReference
+import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.checkUseCaseRequirements
 import at.asitplus.iso.itemsRequest
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
@@ -190,6 +192,7 @@ fun PresentationBuilderGraphView(
                         val fixedSubmissionsResult = queryMatchingResult.toFixedDcApiSubmissions(
                             credentialQuerySelections = fixedCredentialQuerySelections,
                             dcApiId = { it.getDcApiId() },
+                            issuerSignedElements = { it.issuerSignedElements() },
                         )
                         val fixedSubmissions = fixedSubmissionsResult.getOrNull()
                         if (fixedSubmissions == null) {
@@ -265,12 +268,14 @@ internal fun <Credential : Any> DCQLMatchingResult<Credential>.toFixedDcApiSubmi
  * The matcher asks the system for an ISO device request as for a DCQL query, whose credential query
  * `cred<i>` is the document request at position i, see `Request.cpp`, so that the system reports each document
  * request it selected a credential for, see [credentialQuerySelections], as it showed the data elements of that
- * document request, and the choice of use cases and document sets this makes. Without [credentialQuerySelections],
- * the default submission of VC-K is presented.
+ * document request, and the choice of use cases and document sets this makes. Each selected credential discloses the
+ * data elements the system showed for it, see [dataElementsShownByAndroidMatcher], of its [issuerSignedElements].
+ * Without [credentialQuerySelections], the default submission of VC-K is presented.
  */
 internal fun <Credential : Any> IsoDeviceRetrievalMatchingResult<Credential>.toFixedDcApiSubmissions(
     credentialQuerySelections: List<DCAPICredentialQuerySelection>,
     dcApiId: (Credential) -> String,
+    issuerSignedElements: (Credential) -> Set<ElementReference>,
 ): KmmResult<Map<DocRequestId, List<DocRequestSubmissionOption<Credential>>>> = catching {
     if (credentialQuerySelections.isEmpty()) {
         return@catching matchingResult.toDefaultSubmission().getOrThrow()
@@ -286,15 +291,52 @@ internal fun <Credential : Any> IsoDeviceRetrievalMatchingResult<Credential>.toF
             require(matchingResult.credentials.any { dcApiId(it) == selection.credentialId }) {
                 "The selected credential ${selection.credentialId} is not available"
             }
-            matchingResult.docRequestMatches[id].orEmpty().firstOrNull { dcApiId(it.credential) == selection.credentialId }
+            val match = matchingResult.docRequestMatches[id].orEmpty()
+                .firstOrNull { dcApiId(it.credential) == selection.credentialId }
                 ?: throw IllegalArgumentException(
                     "The selected credential ${selection.credentialId} does not satisfy document request $id"
                 )
+            match.copy(
+                disclosedElements = deviceRequest.itemsRequest(id)
+                    .dataElementsShownByAndroidMatcher(issuerSignedElements(match.credential)),
+            )
         }
     }
     deviceRequest.checkUseCaseRequirements(submissions.keys).getOrThrow()
     submissions
 }
+
+/**
+ * The data elements of [available] the Android matcher shows for this document request: for each requested data
+ * element, in the order of the request, the element itself or else the first of its alternative element sets
+ * (ISO/IEC DIS 18013-5:2026, 10.2.4) whose data elements are all [available], each data element once.
+ *
+ * The matcher offers the combinations of these choices as DCQL claim sets, those of earlier choices first, see
+ * `generatePermutations` in `Request.cpp`, and the system shows the first claim set the credential satisfies, see
+ * `dcql.cpp`. As each choice is available or not on its own, this is the combination of the first available choice of
+ * each requested data element. VC-K's [at.asitplus.iso.match] may choose another combination, as it prefers one that
+ * does not contain all data elements of another, e.g. for `A` with the alternative `[B]` and `B` with the alternative
+ * `[C]`, `A` and `C` instead of the `A` and `B` the system showed, and the user agreed to.
+ *
+ * Fails if a requested data element is missing without an available alternative.
+ */
+internal fun ItemsRequest.dataElementsShownByAndroidMatcher(available: Set<ElementReference>): List<ElementReference> {
+    val alternatives = requestInfo?.alternativeDataElements.orEmpty()
+    return namespaces.flatMap { (namespace, requested) ->
+        requested.entries.map { ElementReference(namespace, it.dataElementIdentifier) }
+    }.flatMapTo(linkedSetOf()) { element ->
+        val choices = listOf(listOf(element)) + alternatives.filter { it.requestedElement == element }
+            .flatMap { it.alternativeElementSets }
+        choices.firstOrNull { available.containsAll(it) }
+            ?: throw IllegalArgumentException("The credential has neither the requested $element nor an alternative")
+    }.toList()
+}
+
+/** The data elements this credential has issuer-signed, by name space, as VC-K matches ISO device requests. */
+internal fun SubjectCredentialStore.StoreEntry.issuerSignedElements(): Set<ElementReference> =
+    (this as? SubjectCredentialStore.StoreEntry.Iso)?.issuerSigned?.namespaces.orEmpty()
+        .flatMap { (namespace, items) -> items.entries.map { ElementReference(namespace, it.value.elementIdentifier) } }
+        .toSet()
 
 /** The document request of an ISO device request the matcher names as credential query `cred<i>`. */
 private fun DCAPICredentialQuerySelection.toDocRequestId(): DocRequestId =

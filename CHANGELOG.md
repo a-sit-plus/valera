@@ -16,6 +16,7 @@
  * Presentation: Show what an ISO mdoc request asks for on the first page grouped by use case, as for the credential sets of DCQL queries: each required or optional, with its purpose, its alternative document sets, and alternative data elements, e.g. “Age over 18 or Birth date”
  * Presentation: Offer only the credentials that match a DCQL credential query for it, as for ISO mdoc document requests, instead of also showing every other stored credential as not matching; matching credentials that are expired, revoked, or not yet valid are still shown with their state
  * DC API: On Android, present the ISO mdoc documents for exactly the document requests the system picker selected them for, e.g. of an alternative document set or an optional use case, and highlight those on the first page, instead of presenting the first satisfiable document sets of the required use cases
+ * DC API: On Android, disclose the alternative data elements of an ISO mdoc document request that the system picker showed, the first available choice of each requested data element, instead of the combination VC-K prefers, which could differ, e.g. “Full name” alone instead of “Given name” and “Full name”
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0

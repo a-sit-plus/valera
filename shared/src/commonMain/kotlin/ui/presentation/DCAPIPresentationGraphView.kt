@@ -50,7 +50,11 @@ fun DCAPIPresentationGraphView(
                 .getOrNull()?.keys?.map { it.string }
 
             is IsoDeviceRetrievalMatchingResult -> queryMatchingResult
-                .toFixedDcApiSubmissions(credentialQuerySelections) { it.getDcApiId() }
+                .toFixedDcApiSubmissions(
+                    credentialQuerySelections = credentialQuerySelections,
+                    dcApiId = { it.getDcApiId() },
+                    issuerSignedElements = { it.issuerSignedElements() },
+                )
                 .getOrNull()?.keys?.map { it.toQueryKey() }
 
             null -> null
