@@ -247,3 +247,12 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
 
     finalizedBy(shutdownIosSimulator)
 }
+
+/*
+* vck-longfellow uses JNA as an .aar on Android (via multipaz-longfellow); Kotest's engine pulls in JVM-only
+* mordant and kotlinx-coroutines-debug, which bring the plain JNA .jar and cause duplicate classes in device tests.
+*/
+configurations.matching { it.name.contains("AndroidDeviceTest", ignoreCase = true) }.configureEach {
+    exclude(group = "com.github.ajalt.mordant")
+    exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-debug")
+}
