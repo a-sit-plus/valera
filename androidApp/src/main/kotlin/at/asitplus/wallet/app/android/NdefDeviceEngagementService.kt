@@ -174,8 +174,10 @@ class NdefDeviceEngagementService : HostApduService() {
                     Napier.i("NFC data-transfer cleanup finished after $reason", tag = TAG)
                 }
             } else {
-                catchingUnwrapped { NfcTransportMdoc.onDeactivated() }
-                    .onFailure { Napier.w("NFC transport cleanup failed", it, tag = TAG) }
+                activePresentmentScope.launch(CoroutineName("NdefDeviceEngagementService:nfcTransportCleanup")) {
+                    catchingUnwrapped { NfcTransportMdoc.onDeactivated() }
+                        .onFailure { Napier.w("NFC transport cleanup failed", it, tag = TAG) }
+                }
                 NfcTransferState.holderNfcDataTransferActive.value = false
                 NfcTransferState.nfcDataTransferActive.value = false
             }

@@ -117,7 +117,7 @@ class ProximityResponseValidatorTest {
             CryptoPublicKey.EC.fromUncompressed(curve.toSignum(), devicePublicKey.x, devicePublicKey.y)
         ).getOrThrow()
 
-        assertContentEquals(Crypto.keyAgreement(deviceKey, readerKey.publicKey), secret)
+        assertContentEquals(Crypto.keyAgreement(deviceKey, readerKey.publicKey).toByteArray(), secret)
     }
 
     @Test

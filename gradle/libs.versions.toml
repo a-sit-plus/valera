@@ -20,7 +20,7 @@ core-ktx = "1.19.1"
 
 camera-camera2 = "1.7.0"
 datastore-preferences-core = "1.3.0"
-multipaz = "0.101.0"
+multipaz = "0.102.0"
 navigation-compose = "2.10.0"
 lifecycle-runtime-compose = "2.11.0"
 # navigation-compose 2.10 requires 1.1.0. Check if issuing a credential works on iOS after upgrading this:
