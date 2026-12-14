@@ -37,6 +37,15 @@
  * Presentation: Title “Requested data” and “Available data” on the credential selection pages as the sections of the first page, and write “Requested data” in sentence case everywhere
  * Presentation: On the final page, highlight inside each credential's card that it is proven with zero knowledge (if possible), instead of a “Plain”/“Try ZK”/“Enforce ZK” badge above the card; a plain mdoc is no longer marked there
  * Credential details and presentation: Do not show whether the issuer is trusted in a banner, nor the issuer trust details (the issuer, its trust status, and the fingerprint and validity of its certificate) among the technical details, as the validation report already warns about an untrusted issuer; the credential details show “Evaluating credential…” until the report is available, instead of “Evaluating Trust…”
+ * DC API: The Android credential picker offers a credential without holder binding only to requests that allow one (`require_cryptographic_holder_binding: false`), instead of offering it and then failing
+ * Issuing: Store credentials whose issuer requires no holder binding
+ * Issuing: Fail before creating a key if the issuer's `key_attestations_required` doesn't accept our keystore (`iso_18045_moderate`), instead of creating and attesting a key the issuer rejects
+ * Keys: Use a new holder key for every issued credential. Credentials bound to the previous single key keep working; credentials bound to a new key can't be presented after a downgrade
+ * Keys: Delete a holder key once no credential is bound to it
+ * Issuing: End credential review one hour after its holder key was created; credentials not kept by then are discarded
+ * Issuing: Cancelling the biometric prompt for a credential's key ends the issuance, instead of continuing with a proof that needs no prompt
+ * Keys: Create holder keys in secure hardware only, with no software fallback, e.g. on Android emulators, which the wallet provider can't verify. The signer check in the capabilities now reflects this
+ * Presentation: A stored VC-JWT whose `sub` is not a `did:key` counts as not bound to a holder key, so it is only presented to requests that don't require holder binding
 
 # Release 5.9.2:
  * Update to VC-K 9.0.0

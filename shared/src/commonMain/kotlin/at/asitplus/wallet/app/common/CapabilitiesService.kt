@@ -33,7 +33,7 @@ interface CapabilitiesService {
 }
 
 class RealCapabilitiesService(
-    private val keyStoreService: KeystoreService,
+    private val keystoreCapabilitiesChecker: KeystoreCapabilitiesChecker,
     private val dataStoreService: DataStoreService,
     private val platformAdapter: PlatformAdapter,
     private val httpService: HttpService,
@@ -105,13 +105,13 @@ class RealCapabilitiesService(
         onFailure = { it.isTlsError() },
     )
 
-    private suspend fun getSignerStatus() = keyStoreService.testSigner()
+    private suspend fun getSignerStatus() = keystoreCapabilitiesChecker.testSigner()
 
     private suspend fun getAttestationStatus(): Boolean =
         getAttestationPreference().onSuccess {
             return true
         }.onFailure {
-            return keyStoreService.testAttestation().also { setAttestationPreference(it) }
+            return keystoreCapabilitiesChecker.testAttestation().also { setAttestationPreference(it) }
         }.getOrElse {
             return false
         }

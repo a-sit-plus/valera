@@ -412,8 +412,8 @@ internal fun NavGraphBuilder.sharedFlowDestinations(
             if (isBusy) return@onDiscard
             isBusy = true
             decidedEntries = entries
-            walletMain.provisioningService.discardCredentialsUnderReview()
             walletMain.scope.launch {
+                walletMain.provisioningService.discardCredentialsUnderReview()
                 flow.declinePendingDCAPIIssuingRequest(walletMain)
                 navigator.popToInvoker()
             }
@@ -421,6 +421,9 @@ internal fun NavGraphBuilder.sharedFlowDestinations(
         }
         val backState = rememberNavigationEventState(NavigationEventInfo.None)
         NavigationBackHandler(state = backState, onBackCompleted = onDiscard)
+        LaunchedEffect(entries.isEmpty(), decidedEntries, isBusy) {
+            if (entries.isEmpty() && decidedEntries == null && !isBusy) onDiscard()
+        }
         CredentialReviewView(
             entries = decidedEntries ?: entries,
             onKeep = {

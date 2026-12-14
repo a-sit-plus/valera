@@ -17,6 +17,8 @@ import at.asitplus.wallet.app.common.dcapi.DCAPIRegistrationResult
 import at.asitplus.wallet.app.common.dcapi.DCAPIVerificationRequest
 import at.asitplus.wallet.app.common.dcapi.DigitalCredentialsPermission
 import at.asitplus.wallet.app.common.dcapi.data.export.CredentialRegistry
+import at.asitplus.wallet.app.common.keys.HolderKeyCleanup
+import at.asitplus.wallet.app.common.keys.HolderKeyManager
 import at.asitplus.wallet.app.common.presentation.LocalPresentmentSessionCoordinator
 import at.asitplus.wallet.app.common.presentation.LongfellowZkRegistration
 import at.asitplus.wallet.app.common.validation.StoredCredentialValidator
@@ -57,7 +59,9 @@ import org.multipaz.prompt.PromptModel
  * Main class to hold all services needed in the Compose App.
  */
 class WalletMain(
-    val keyMaterial: WalletKeyMaterial,
+    val signingUiCallbacks: SigningUiCallbacks,
+    val holderKeyManager: HolderKeyManager,
+    private val holderKeyCleanup: HolderKeyCleanup,
     val dataStoreService: DataStoreService,
     val platformAdapter: PlatformAdapter,
     val subjectCredentialStore: WalletSubjectCredentialStore,
@@ -104,12 +108,6 @@ class WalletMain(
      */
     val dcApiPermissionNotice: StateFlow<Boolean> = _dcApiPermissionNotice.asStateFlow()
 
-    init {
-        if (keyMaterial.keyMaterial is FallBackKeyMaterial) {
-            Napier.e("FallBackKeyMaterial: ${keyMaterial.keyMaterial.reason}")
-        }
-    }
-
     /**
      * Starts the periodic checks of the stored credentials, of the Trust Lists and the WRPRC trust anchors, and loads
      * the ZK circuits ahead of the first presentation, which waits for them. Not started in the iOS Identity Document
@@ -119,6 +117,16 @@ class WalletMain(
         credentialValidityService.startChecking()
         trustListService.startChecking()
         scope.launch { LongfellowZkRegistration.ensureRegistered() }
+    }
+
+    /** Migrates the legacy holder key, then starts the [HolderKeyCleanup]. Main wallet session only. */
+    fun startHolderKeyMaintenance() {
+        scope.launch {
+            catchingUnwrapped { holderKeyManager.migrateLegacyKey() }
+                .onFailure { Napier.w("Migrating the legacy holder key failed", it) }
+            // After the migration, so the cleanup sees the legacy key as registered
+            holderKeyCleanup.start(this)
+        }
     }
 
     suspend fun resetApp() {
@@ -135,17 +143,17 @@ class WalletMain(
         dataStoreService.deletePreference(Configuration.DATASTORE_KEY_ACTIVE_PROVISIONING_STATE)
         dataStoreService.deletePreference(Configuration.DATASTORE_KEY_PROVISIONING_STATE_TO_CODE_STORE)
         dataStoreService.deletePreference(Configuration.DATASTORE_KEY_COOKIES)
-        KeystoreService.clearKeyMaterial()
+        holderKeyManager.deleteAll()
 
         settingsRepository.reset()
         appReady.value = false
         sessionService.newScope()
     }
 
-    fun softReset() {
+    suspend fun softReset() {
         Napier.d("Perform soft reset")
         appReady.value = false
-        KeystoreService.clearKeyMaterial()
+        holderKeyManager.deleteAll()
         localPresentmentSessionCoordinator.resetAll("wallet-soft-reset")
         sessionService.newScope()
     }
