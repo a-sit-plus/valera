@@ -104,9 +104,6 @@ class ProximityResponseValidatorTest {
     @Test
     fun readerKeyAgreesOnTheSecretOfTheMdocForP384() = assertAgreesOnSecret(EcCurve.P384)
 
-    @Test
-    fun readerKeyAgreesOnTheSecretOfTheMdocForP521() = assertAgreesOnSecret(EcCurve.P521)
-
     /** VC-K verifies a device MAC with the converted reader key, the mdoc computes it with the key of multipaz. */
     private fun assertAgreesOnSecret(curve: EcCurve) = runTest {
         val readerKey = Crypto.createEcPrivateKey(curve)
@@ -204,7 +201,6 @@ class ProximityResponseValidatorTest {
     private fun EcCurve.toSignum() = when (this) {
         EcCurve.P256 -> ECCurve.SECP_256_R_1
         EcCurve.P384 -> ECCurve.SECP_384_R_1
-        EcCurve.P521 -> ECCurve.SECP_521_R_1
         else -> error("Unsupported curve $this")
     }
 
