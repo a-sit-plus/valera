@@ -1,4 +1,5 @@
 # Release 5.9.3 (unreleased):
+ * Update to VC-K 10.0.0-RC1
  * DC API: On iOS, show a snackbar once per app start when credentials can not be registered with the Digital Credentials API because access was denied, whose action opens the details with a link to the settings, instead of showing an error for every credential; credentials are registered as soon as access is allowed again
  * Android distribution: Add Google Play internal testing uploads through Fastlane to the manual publishing workflow, alongside APK artifacts, and document manual promotion to open testing, signing enrollment, CI credentials and Ruby setup for build hosts
  * Do not call code deprecated in VC-K 9.0.0
@@ -6,7 +7,6 @@
  * Issuing and refresh: Keep the current browser login active when another issuance or refresh asks for a new login. Leave blocked refreshes pending and let users explicitly replace a pending login with “Start a new login.”
  * Update check on Android: When installed from Google Play, ask Google Play for an update and install it from the snackbar with Play's update flow, instead of comparing with the latest version announced on `wallet.a-sit.plus`; when installed otherwise, e.g. from the APK, open the Google Play listing in the Play Store app to update, or the `updateUrl` announced in `check.json`, instead of the website, falling back to the website on devices without Google Play
  * DC API on Android: Register credentials again when the wallet holds many of them, e.g. several PID and mDL credentials with portraits, which failed because the registration exceeded the size Android allows, so that requests found no credentials; register small thumbnails of the pictures for the system's credential picker, and no longer register images and other values longer than 1024 characters for comparison with values a request asks for, as requests do not ask for them
- * Update to VC-K 10.0.0-SNAPSHOT
  * Update to Multipaz 0.102.0, as VC-K 10.0.0-SNAPSHOT does: answer the APDUs of ISO mdoc NFC data retrieval with the new suspending NFC transport, which also cancels the processing of an APDU when the reader leaves the field
  * Presentation: List a claim once on the credential selection cards, also if several claims queries of a DCQL credential query select it, e.g. the same path twice or a path and a wildcard path, as it is presented once, instead of once per claims query
  * Presentation: Label the claims of W3C VCs (VC-JWT) that a verifier requests from the root of the VC, e.g. `["credentialSubject", "given_name"]`, as OpenID4VP requires and VC-K 10 verifiers do, and the claims of a stored VC whose type metadata names them that way, instead of showing their raw paths
