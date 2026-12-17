@@ -21,104 +21,109 @@
 
 </div>
 
-**Valera** is a single-codebase [Compose Multiplatform](https://www.jetbrains.com/lp/compose-multiplatform/) **Identity Wallet for iOS and Android**.
-It lets you load, store and present [W3C Verifiable Credentials](https://www.w3.org/TR/vc-data-model/) — your PID, driving licence, health insurance card and more — straight from your phone, powered end-to-end by [VC-K](https://github.com/a-sit-plus/vck).
+Valera is an identity wallet for Android and iOS, built from one [Compose Multiplatform](https://www.jetbrains.com/lp/compose-multiplatform/) codebase on [VC-K](https://github.com/a-sit-plus/vck).
+It loads, stores and presents verifiable credentials, such as the PID, the mobile driving licence and the European Health Insurance Card, as SD-JWT VCs, ISO mdocs and [W3C Verifiable Credentials](https://www.w3.org/TR/vc-data-model/).
 
-It is the holder side of a complete, self-contained EUDIW playground:
+Valera is the wallet of a demo setup with an [issuer](https://wallet-issuer.a-sit.plus/) and a [relying party](https://wallet-rp.a-sit.plus/): load credentials from the issuer, keep them in Valera, and present them to the relying party.
 
-> 🪪 **[Issuer](https://wallet-issuer.a-sit.plus/)** → 📲 **Valera (this app)** → ✅ **[Relying Party](https://wallet-rp.a-sit.plus/)**
-
-Provision credentials from the demo issuer, keep them in your wallet, and present them to the demo verifier — all speaking the same emerging eIDAS 2 / EUDIW protocols.
-
-| ⛔️ Not for production — read before you tap                                                                              |
-|:------------------------------------------------------------------------------------------------------------------------|
-| Valera is a **Technology Demonstrator and testbed**. Do **not** load real identity data into it. See [Limitations](#limitations--not-for-production). |
+> [!WARNING]
+> Valera is for testing and demonstration only. Do not store real identity data in it.
+> See [Limitations](#limitations).
 
 <div align="center">
 
-<img alt="screenshot" src="https://github.com/user-attachments/assets/751de375-652f-4270-8cfc-00db761c26a9" width="30%" height="30%">
+<img alt="Details of a PID in Valera" src="assets/screenshot.png" width="300">
 
 </div>
 
-Valera tracks the emerging eIDAS 2 technical specification — a regulation that is still very much a moving target when it comes to technical details. Even so, it already interoperates with the EU reference issuing service and EU verifier, and lets you experience first-hand what an [EU Digital Identity Wallet](https://github.com/eu-digital-identity-wallet) (EUDIW) can look and feel like.
+Valera follows the technical specifications of eIDAS 2 and the [EU Digital Identity Wallet](https://github.com/eu-digital-identity-wallet) (EUDIW), which are still changing. It interoperates with the EU reference issuer and verifier.
 
-## ✨ What's new in 5.9
+## What's new in 5.9.3
 
-Built on **[VC-K 9](https://github.com/a-sit-plus/vck)**, the 5.9 line is all about **trust**: Valera now checks who it is talking to, and tells you what it found.
+Valera 5.9.3 is built on [VC-K 10](https://github.com/a-sit-plus/vck).
 
-* 🏛️ **Trust lists** — Valera loads the EU **Lists of Trusted Entities** (LoTE) and uses them to decide which issuers, relying parties and status lists to trust. You can turn the acceptance, development and production stages on or off one by one, and refresh all lists from the settings.
-* 🧾 **Relying-party validation** — Valera checks every presentation request against the relying party's **access certificate (WRPAC)** and **registration certificate (WRPRC)**, over OpenID4VP, the DC API, BLE and NFC. The consent screen lists every check. Issues like an untrusted, expired, revoked or unlinked certificate, or a request for data the relying party has not registered, show up as warnings. A request that fails its integrity check (e.g. a bad signature) is rejected.
-* 🪪 **Issuer validation** — Before issuance, Valera requests signed issuer metadata and shows whether the issuer is trusted and registered for the offered credentials. Every issued credential is checked with VC-K's `CredentialValidator`: signature, issuer trust per credential type, validity period, status, and mandatory claims. If any check fails, Valera tells you why and asks before storing the credential.
-* 🔍 **Validation in the credential details** — A stored credential's details show its full validation report. Revoked credentials can now be refreshed too, not only expired ones.
-* 🧠 **Zero-knowledge mdoc proofs** — Valera answers ISO mdoc zero-knowledge proof requests (DCQL `mso_mdoc_zk`) using the [Longfellow-ZK](https://github.com/google/longfellow-zk) backend. A badge on the consent screen shows whether the request is for a plain mdoc or a ZK proof.
-* 📦 **Batch issuance** — Choose credentials from an offer with checkboxes. Valera requests all selected credentials under one authorization and shows each issued credential on the result screen.
-* 🚀 **EU Launchpad links** — Valera opens `eu-eaa-offer` and `eu-eaap` links on Android and iOS.
-* 🌐 **More accurate DC API matching** — The Android matcher now handles SD-JWT claim paths with array indices, `null` wildcards, whole objects and typed values. Each credential the system picker selects is presented only for the query it was picked for.
-* ⚡ **Leaner and snappier** — Parsing, trust evaluation and credential decoding no longer run on the UI thread. Memory use in the iOS Identity Document Provider extension dropped sharply.
+- **ISO mdoc requests**: Valera follows the use cases of ISO/IEC DIS 18013-5:2026 requests. It asks only for the documents a request needs, and lets you choose between alternative document sets and whether to share optional documents. Alternative data elements are shown as such, e.g. "Age over 18 or Birth date". This works over proximity, OpenID4VP and the DC API, on the same pages as for DCQL queries.
+- **Relying parties**: The consent pages name the relying party as its registration certificate does, with its host or origin, and show its validation once, on the first page.
+- **Disclosure**: SD-JWT VCs disclose exactly the requested claims. W3C VCs are requested by paths from the root of the VC, as OpenID4VP requires, so verifiers other than VC-K's can request them.
+- **Holder keys**: Every issued credential is bound to its own key, created in secure hardware. Credentials without holder binding are supported.
+- **Android**: The DC API picker offers only what the wallet can present, also with many stored credentials. The app targets Android 17 and is updated through Google Play.
 
-See the [CHANGELOG](CHANGELOG.md) for the full list.
+### Earlier 5.9 releases
+
+Valera 5.9.0 to 5.9.2, built on VC-K 9, added checks of issuers, relying parties and credentials:
+
+- **Trust lists**: Valera loads the EU Lists of Trusted Entities (LoTE) to decide which issuers, relying parties and status lists it trusts. The acceptance, development and production stages can be enabled separately in the settings, where all lists can also be refreshed.
+- **Relying parties**: Every presentation request is checked against the relying party's access certificate (WRPAC) and registration certificate (WRPRC), over OpenID4VP, the DC API, BLE and NFC. Problems, such as an untrusted, expired, revoked or unlinked certificate, or a request for data the relying party has not registered, are shown as warnings. A request that fails its integrity check, e.g. its signature, is rejected.
+- **Issuers**: Before issuance, Valera requests signed issuer metadata and shows whether the issuer is trusted and registered for the offered credentials. Issued credentials are validated (signature, issuer trust, validity period, status, mandatory claims). If a check fails, Valera explains why and asks before storing the credential.
+- **Credential details**: The details of a stored credential show its validation report. Revoked credentials can be refreshed, as well as expired ones.
+- **Zero-knowledge proofs**: Valera answers requests for ISO mdoc zero-knowledge proofs (DCQL `mso_mdoc_zk`) with the [Longfellow-ZK](https://github.com/google/longfellow-zk) backend.
+- **Batch issuance**: Several credentials of one offer can be selected, and are issued with one authorization.
+- **EU Launchpad links**: Valera opens `eu-eaa-offer` and `eu-eaap` links on Android and iOS.
+- **DC API on Android**: The matcher handles SD-JWT claim paths with array indices, `null` wildcards, whole objects and typed values.
+- **Performance**: Parsing, trust evaluation and credential decoding run off the UI thread, and the iOS Identity Document Provider extension uses far less memory.
+
+The full list of changes is in the [changelog](CHANGELOG.md).
 
 ## Features
 
-Valera fetches credentials from [wallet-issuer.a-sit.plus](https://wallet-issuer.a-sit.plus/) in a range of formats — even beyond what the upcoming EUDIW targets — and presents them to verifiers over multiple transports.
+Issuance:
 
-**Get credentials (issuance)**
-* 📜 **OpenID4VCI** issuance (authorization code & pre-authorized code flows), including several credentials of one offer at once
-* 🌐 **Browser-native issuance** via the **Digital Credentials API**
-* 🏛️ **Issuer validation** against signed issuer metadata, registration certificates and the Lists of Trusted Entities
-* 🔄 **Refresh** expired or revoked credentials, with per-credential prompts
-* 🛡️ **Hardware-backed holder keys**, biometric/passcode-gated, with WUA key attestation
+- OpenID4VCI with the authorization code and pre-authorized code flows, also for several credentials of one offer at once
+- Issuance over the Digital Credentials API
+- Validation of issuers against signed issuer metadata, registration certificates and the Lists of Trusted Entities
+- Refresh of expired or revoked credentials
+- A new hardware-backed holder key for every credential, protected by biometrics or the device passcode, with key attestation (WUA); credentials without holder binding are supported too
 
-**Show credentials (presentation)**
-* 🪪 **OpenID4VP** with both **SD-JWT VC** and **ISO mDoc** presentation
-* 🧮 **DCQL** and ISO **DeviceRequest** queries — verifiers specify the credentials and data elements to request
-* 🧠 **Zero-knowledge proofs** for ISO mdoc requests (`mso_mdoc_zk`)
-* 📡 **Proximity presentation** to a verifier over **Bluetooth Low Energy** and **NFC** ([ISO/IEC 18013-5](https://www.iso.org/standard/69084.html)), with reader authentication
-* 🌐 **Digital Credentials API** presentation on Android and iOS, including **ISO 18013-7 Annex C**
-* 🧾 **Relying-party validation** of access (WRPAC) and registration (WRPRC) certificates, with every check shown before you consent
-* 🔎 Built-in **technical detail view** to inspect a credential's claims, validity, status and validation report — great for debugging interop
-* ✅ **Freshness & status** indicators backed by token status lists signed by trusted providers
+Presentation:
 
-**Verify credentials**
-* 📲 **Proximity verifier** mode — read and validate ISO mdoc documents from another wallet over BLE and NFC
+- OpenID4VP with SD-JWT VCs and ISO mdocs
+- DCQL queries and ISO device requests, including credential sets, use cases (ISO/IEC DIS 18013-5:2026) and alternative data elements; you choose between alternatives and whether to share optional credentials
+- Zero-knowledge proofs for ISO mdoc requests (`mso_mdoc_zk`)
+- Proximity presentation over Bluetooth Low Energy and NFC ([ISO/IEC 18013-5](https://www.iso.org/standard/69084.html)), with reader authentication
+- Digital Credentials API on Android and iOS, including ISO/IEC 18013-7 Annex C
+- Validation of the access (WRPAC) and registration (WRPRC) certificates of relying parties, with every check shown before you consent
+- A technical detail view of a credential's claims, validity, status and validation report, for debugging interoperability
+- Credential status from token status lists signed by trusted providers
 
-**Supported credentials**
+Verification:
 
-| Credential | SD-JWT VC | ISO mDoc |
-|---|:---:|:---:|
-| Person Identification Data (PID) | ✅ | ✅ |
-| Mobile Driving Licence (mDL) | ✅ | ✅ |
-| European Health Insurance Card (EHIC) | ✅ | |
-| Age Verification | ✅ | ✅ |
-| Power of Representation (PoR) | ✅ | |
-| Certificate of Residence (CoR) | ✅ | |
-| Tax ID | ✅ | |
-| e-Prescription | ✅ | |
+- Proximity verifier mode, reading and validating ISO mdocs from another wallet over BLE and NFC
 
-Unknown schemes degrade gracefully via a fallback scheme, so even credentials Valera doesn't natively model can still be loaded and inspected. For full schema details, head over to the [credentials collection repo](https://github.com/a-sit-plus/credential-collection).
+### Supported credentials
 
-## The ecosystem
+| Credential                            | SD-JWT VC | ISO mdoc |
+|---------------------------------------|:---------:|:--------:|
+| Person Identification Data (PID)      |    yes    |   yes    |
+| Mobile Driving Licence (mDL)          |    yes    |   yes    |
+| European Health Insurance Card (EHIC) |    yes    |          |
+| Age Verification                      |    yes    |   yes    |
+| Power of Representation (PoR)         |    yes    |          |
+| Certificate of Residence (CoR)        |    yes    |          |
+| Tax ID                                |    yes    |          |
+| e-Prescription                        |    yes    |          |
 
-Valera is developed in lockstep with two companion reference services, so the whole issue → hold → present loop stays interoperable:
+Credentials of other schemes can still be loaded and inspected with a fallback scheme. The schemes are described in the [credential collection](https://github.com/a-sit-plus/credential-collection).
 
-| | What it is | Try it |
-|---|---|---|
-| 🪪 **Issuing Backend** | A Spring Boot **OpenID4VCI issuer** (also issuance over the DC API) that mints wallet-ready PID, mDL, EHIC, Age Verification, PoR, CoR and Tax ID credentials as JWT VC, SD-JWT VC and ISO mDoc. | [wallet-issuer.a-sit.plus](https://wallet-issuer.a-sit.plus/) · [repo](https://github.com/a-sit-plus/wallet-issuing-backend) |
-| ✅ **Relying Party** | A Spring Boot **OpenID4VP verifier** that requests and validates presentations over QR, deep link and the DC API, with configurable DCQL and ISO DeviceRequest queries. | [wallet-rp.a-sit.plus](https://wallet-rp.a-sit.plus/) · [repo](https://github.com/a-sit-plus/wallet-relying-party) |
+## Companion services
 
-The demo relying party in particular lets you freely define **how and which details** of a credential are requested — the best way to explore verifiable presentation in all its (technical) glory.
+Valera is developed together with two reference services:
 
-## Limitations — not for production
+| Service       | Description                                                                                                                                                                       | Links                                                                                                                              |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| Issuer        | Spring Boot OpenID4VCI issuer, also issuing over the DC API. Issues PID, mDL, EHIC, Age Verification, PoR, CoR and Tax ID credentials as JWT VCs, SD-JWT VCs and ISO mdocs.       | [wallet-issuer.a-sit.plus](https://wallet-issuer.a-sit.plus/), [source](https://github.com/a-sit-plus/wallet-issuing-backend)      |
+| Relying party | Spring Boot OpenID4VP verifier, requesting and validating presentations over QR codes, deep links and the DC API, with configurable DCQL queries and ISO device requests.          | [wallet-rp.a-sit.plus](https://wallet-rp.a-sit.plus/), [source](https://github.com/a-sit-plus/wallet-relying-party)                |
 
-Valera is a **testbed and technology demonstrator**, not a shippable wallet. Concretely:
+The relying party lets you define which claims of a credential are requested, and how, which makes it the easiest way to try out presentations.
 
-* ⚠️ **Never load real identity data.** Treat everything in the app as throwaway test data.
-* 🧪 **The demo issuer issues synthetic credentials** — many claim values are random or placeholder, and the demo services use **ephemeral, self-signed keys** that change on restart. Nothing here is a trust anchor.
-* 🎯 **The specs are a moving target.** eIDAS 2 / EUDIW, OpenID4VCI, OpenID4VP, HAIP and the DC API are still evolving; interop can and will break between drafts. Valera follows the latest drafts, not a frozen, certified profile.
-* 🚧 **No production hardening.** It is not security-audited, not certified, and makes no guarantees around privacy, key management or data protection for real-world use.
-* 📦 **Limited scope.** Only the credentials and transports listed above are supported.
+## Limitations
 
-It is, however, an excellent sandbox — actively used in teaching at TU Graz's [Institute of Information Security](https://www.isec.tugraz.at/).
+Valera is a test bed and technology demonstrator, not a wallet for production use:
+
+- Do not load real identity data. Treat everything in the app as test data.
+- The demo issuer issues synthetic credentials, with many random or placeholder values. The demo services use ephemeral, self-signed keys that change on restart, and none of them is a trust anchor.
+- eIDAS 2 / EUDIW, OpenID4VCI, OpenID4VP, HAIP and the DC API are still evolving, and interoperability may break between drafts. Valera follows the latest drafts, not a certified profile.
+- Valera has not been security audited or certified, and makes no guarantees about privacy, key management or data protection.
+- Only the credentials and transports listed above are supported.
 
 ## Design Principles
 Valera is designed with distinctly different goals in mind than the EU reference implementation.
@@ -135,10 +140,10 @@ In the end, this (at times) tiresome approach brings a couple of advantages to t
   * iOS App
   * Android App
 * As an immediate consequence: far less margin for mistakes
-* Unified cryptographic functionality integrated with platform-native biometric and passcode-base authentication based on
+* Unified cryptographic functionality integrated with platform-native biometric and passcode-based authentication based on
 [Signum](https://github.com/a-sit-plus/signum).
 
-This much tighter integration of all moving parts across all parts of back-end and front-end opens up makes experimenting
+This much tighter integration of all moving parts across back-end and front-end makes experimenting
 with new features much easier compared to having multiple discrete codebases.
 As a consequence, introducing new credentials (and testing issuing, and presenting them) must only be done once.
 It is even possible to introduce new cryptographic algorithms or alter any part of certain workflows and propagate such changes

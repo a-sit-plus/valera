@@ -1,8 +1,12 @@
 # Release 5.9.3 (RC1):
 
-Valera now follows the use cases of ISO mdoc requests (ISO/IEC DIS 18013-5:2026). It asks only for the documents that have to be presented, and lets the user choose between alternative document sets and whether to present optional ones, on the same selection pages as for DCQL queries, over proximity, OpenID4VP, and the DC API. The presentation pages name the relying party as its registration certificate does, with its host or origin, and show its validation once on the first page. Every issued credential is now bound to a new holder key created in secure hardware, and credentials without holder binding are supported. On Android, the DC API picker offers only what the wallet can present, also with many stored credentials, and the app targets Android 17 and checks for updates with Google Play.
+Built on VC-K 10, Valera supports the use cases of ISO mdoc requests (ISO/IEC DIS 18013-5:2026), letting you choose between alternative and optional documents. Consent pages name the relying party from its registration certificate, and SD-JWT VCs disclose exactly the requested claims. Every credential gets its own hardware-backed holder key. On Android, the app targets Android 17 and updates through Google Play.
 
- * Update to VC-K 10.0.0-RC1
+ * Update to VC-K 10.0.0-RC1:
+   * Disclose exactly the claims of an SD-JWT VC that a request selects, with their parents and sub-claims, instead of also other elements of an array claim whose issuer added decoy digests to it
+   * Accept SD-JWT VCs whose disclosure salts are not base64url, as RFC 9901 only requires a string, and reject disclosures whose salt or claim name is not a string
+   * Match W3C VCs (VC-JWT) on paths from the root of the VC, e.g. `["credentialSubject", "given_name"]`, as OpenID4VP 1.0 requires, so that queries of other verifiers match; queries naming claims as VC-K 9 verifiers did, e.g. `["given_name"]`, no longer match
+   * Tolerate the five-minute leeway of the validation also for the validity of the certificates of issuers, status lists, and relying parties, as for the artifacts they sign
  * Update to Warden Supreme 1.0.4
  * Presentation of ISO mdoc requests:
    * Follow the use cases of ISO mdoc device requests (ISO/IEC DIS 18013-5:2026): ask only for the documents of the use cases that have to be presented, choosing an alternative document set if the first one can not be satisfied, instead of requiring every requested document and showing that no credential matches when a document of an optional use case is missing
