@@ -1,4 +1,4 @@
-# Release 5.9.3 (RC1):
+# Release 5.9.3:
 
 Built on VC-K 10, Valera supports the use cases of ISO mdoc requests (ISO/IEC DIS 18013-5:2026), letting you choose between alternative and optional documents. Consent pages name the relying party from its registration certificate, and SD-JWT VCs disclose exactly the requested claims. Every credential gets its own hardware-backed holder key. On Android, the app targets Android 17 and updates through Google Play.
 

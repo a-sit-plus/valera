@@ -1,5 +1,5 @@
 [versions]
-vck="10.0.0-RC1"
+vck="10.0.0"
 
 agp = "9.5.3"
 kotlin = "2.4.21"
