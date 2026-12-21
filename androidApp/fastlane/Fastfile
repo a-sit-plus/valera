@@ -1,10 +1,36 @@
-platform :android do
-  desc "Upload the release app bundle to Google Play internal testing"
-  lane :deploy do
-    upload_to_play_store(
-      package_name: "at.asitplus.wallet.app.android",
+PACKAGE_NAME = "at.asitplus.wallet.app.android"
+# Standard Play tracks; a version code used in any of them cannot be uploaded again.
+PLAY_TRACKS = %w[internal alpha beta production].freeze
+REPOSITORY_ROOT = File.expand_path("../..", __dir__)
+
+def latest_play_version_code
+  version_codes = PLAY_TRACKS.flat_map do |track|
+    google_play_track_version_codes(
+      package_name: PACKAGE_NAME,
       json_key_data: ENV.fetch("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"),
-      aab: File.expand_path("../build/outputs/bundle/release/androidApp-release.aab", __dir__),
+      track: track
+    )
+  end
+  UI.user_error!("No version codes found on Google Play for #{PACKAGE_NAME}") if version_codes.empty?
+  version_codes.max
+end
+
+platform :android do
+  desc "Build with the next free version code and upload the release app bundle to Google Play internal testing"
+  lane :deploy do
+    version_code = latest_play_version_code + 1
+    UI.message("Building with version code #{version_code}")
+    gradle(
+      tasks: [":androidApp:assemble", ":androidApp:bundleRelease"],
+      project_dir: REPOSITORY_ROOT,
+      properties: { "version.code" => version_code }
+    )
+    upload_to_play_store(
+      package_name: PACKAGE_NAME,
+      json_key_data: ENV.fetch("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"),
+      aab: File.join(REPOSITORY_ROOT, "androidApp/build/outputs/bundle/release/androidApp-release.aab"),
+      # gradle also built APKs for the website; Play only takes the bundle.
+      skip_upload_apk: true,
       track: "internal",
       release_status: "completed",
       skip_upload_metadata: true,

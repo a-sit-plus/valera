@@ -16,32 +16,32 @@ jobs:
         with:
           ruby-version: '3.3'
           bundler-cache: true
-      - name: Build APKs and release app bundle
-        run: ./gradlew :androidApp:assemble :androidApp:bundleRelease
+      - name: Build with next version code and publish to Google Play internal testing
+        run: bundle exec fastlane android deploy
+        working-directory: androidApp
         env:
           ANDROID_CERT_PASSWORD: ${{ secrets.ANDROID_CERT_PASSWORD }}
           CI: true
+          FASTLANE_OPT_OUT_USAGE: true
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
       - name: Upload apk debug
+        if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: Wallet App Android (debug)
           path: |
             androidApp/build/outputs/apk/debug/*.apk
       - name: Upload apk release
+        if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: Wallet App Android (release)
           path: |
             androidApp/build/outputs/apk/release/*.apk
       - name: Upload release app bundle
+        if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: Wallet App Android (Google Play)
           path: androidApp/build/outputs/bundle/release/*.aab
           if-no-files-found: error
-      - name: Publish to Google Play internal testing
-        run: bundle exec fastlane android deploy
-        working-directory: androidApp
-        env:
-          FASTLANE_OPT_OUT_USAGE: true
-          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
