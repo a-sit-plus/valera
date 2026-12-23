@@ -1,7 +1,7 @@
 package at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data
 
 import androidx.compose.runtime.Composable
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.credential_scheme_icon_label_eu_pid
 import at.asitplus.valera.resources.credential_scheme_icon_label_mdl
@@ -9,7 +9,7 @@ import at.asitplus.valera.resources.credential_scheme_label_eu_pid
 import at.asitplus.valera.resources.credential_scheme_label_eu_pid_sdjwt
 import at.asitplus.valera.resources.credential_scheme_label_mdl
 import at.asitplus.wallet.app.common.CredentialMetadataDisplayNames
-import at.asitplus.wallet.app.common.toNormalizedJsonPathUntilWildcard
+import at.asitplus.wallet.app.common.untilWildcard
 import at.asitplus.wallet.lib.data.JsonClaimReference
 import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.SingleClaimReference
@@ -50,10 +50,10 @@ fun CredentialScheme?.iconLabel(): String = when {
         ?.ifEmpty { null } ?: "?"
 }
 
-fun CredentialScheme.getLocalization(path: NormalizedJsonPath): String? =
+fun CredentialScheme.getLocalization(path: DCQLClaimsPathPointer): String? =
     metadataLabel(path)
 
 fun CredentialScheme.getLocalization(claimReference: SingleClaimReference): String? = when (claimReference) {
-    is JsonClaimReference -> getLocalization(claimReference.path.toNormalizedJsonPathUntilWildcard())
-    is MdocClaimReference -> getLocalization(NormalizedJsonPath() + claimReference.namespace + claimReference.claimName)
+    is JsonClaimReference -> claimReference.path.untilWildcard()?.let { getLocalization(it) }
+    is MdocClaimReference -> getLocalization(DCQLClaimsPathPointer(claimReference.namespace, claimReference.claimName))
 }

@@ -2,10 +2,10 @@ package data.credentials
 
 import androidx.compose.ui.graphics.ImageBitmap
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.app.common.memberName
-import at.asitplus.wallet.app.common.minus
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isMdl
+import at.asitplus.wallet.app.common.withoutName
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
 import at.asitplus.wallet.lib.data.CredentialScheme
@@ -23,8 +23,8 @@ import kotlin.io.encoding.Base64
 sealed class MobileDrivingLicenceCredentialAdapter(
     private val decodePortrait: (ByteArray) -> Result<ImageBitmap>,
 ) : CredentialAdapter() {
-    override fun getAttribute(path: NormalizedJsonPath) =
-        path.minus(MDL_NAMESPACE).let {
+    override fun getAttribute(path: DCQLClaimsPathPointer) =
+        path.withoutName(MDL_NAMESPACE)?.let {
             it.memberName(0)?.let { claim ->
                 claimToAttribute(claim)
             }

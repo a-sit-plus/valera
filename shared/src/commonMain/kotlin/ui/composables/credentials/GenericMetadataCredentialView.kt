@@ -7,8 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.app.common.memberName
+import at.asitplus.wallet.app.common.toDisplayString
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import data.Attribute
 import data.credentials.HIDDEN_TOP_LEVEL_CLAIMS
@@ -33,8 +34,8 @@ fun GenericMetadataCredentialView(
         storeEntry.toGenericAttributeList()
             // status and cnf are shown in their own cards (see GenericCredentialSummaryCardContent).
             .filterNot { it.first.memberName(0) in HIDDEN_TOP_LEVEL_CLAIMS }
-            .sortedBy { it.first.toString() }
-            .groupBy { it.first.memberName(0) ?: it.first.toString() }
+            .sortedBy { it.first.toDisplayString() }
+            .groupBy { it.first.memberName(0) ?: it.first.toDisplayString() }
     }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -42,7 +43,7 @@ fun GenericMetadataCredentialView(
             // Show a group header only when there are multiple groups and this one has nested sub-claims
             // (e.g. address.region, address.locality). A single group would just duplicate the credential heading.
             if (grouped.size > 1 && items.any { it.first.size > 1 }) {
-                val groupLabel = credential.scheme.metadataLabel(NormalizedJsonPath() + groupKey) ?: groupKey
+                val groupLabel = credential.scheme.metadataLabel(DCQLClaimsPathPointer(groupKey)) ?: groupKey
                 PersonAttributeDetailCardHeading(
                     title = groupLabel,
                     iconText = groupLabel.take(2).uppercase(),

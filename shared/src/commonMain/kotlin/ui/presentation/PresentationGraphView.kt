@@ -2,14 +2,11 @@ package ui.presentation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -17,9 +14,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.openid.TransactionDataBase64Url
-import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.heading_label_authenticate_at_device_title
 import at.asitplus.valera.resources.heading_label_select_data
@@ -32,9 +27,9 @@ import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import org.jetbrains.compose.resources.stringResource
 import org.koin.core.scope.Scope
+import ui.viewmodels.authentication.AuthenticationReceivedStartPageViewModel
 import ui.views.LoadingView
 import ui.views.authentication.AuthenticationSuccessView
-import ui.views.authentication.TransactionDataView
 import ui.views.loadingMessageString
 
 @ExperimentalMaterial3Api
@@ -44,7 +39,8 @@ fun PresentationGraphView(
     serviceProviderLogo: ImageBitmap?,
     serviceProviderNameLocalized: String?,
     serviceProviderLocationLocalized: String,
-    authenticateAtRelyingParty: Boolean,
+    /** How the wallet received the request, e.g. from a relying party online. */
+    type: PresentationType,
     onNavigateUp: () -> Unit,
     onError: (Throwable) -> Unit,
     onClickLogo: () -> Unit,
@@ -54,8 +50,7 @@ fun PresentationGraphView(
     navController: NavHostController = rememberNavController(),
     transactionData: TransactionDataBase64Url?,
     presentationRequest: CredentialPresentationRequest?,
-    credentialQueryIdsSelectedForPresentation: Set<DCQLCredentialQueryIdentifier> = emptySet(),
-    request: RequestParametersFrom<*>,
+    queryKeysSelectedForPresentation: Set<String> = emptySet(),
     navigateUpIsClose: Boolean = false,
     showStartRoute: Boolean = true,
     trustListService: TrustListService,
@@ -70,7 +65,7 @@ fun PresentationGraphView(
             }
         }
     }
-    val startPageTitle = if (authenticateAtRelyingParty) {
+    val startPageTitle = if (type.authenticatesAtRelyingParty) {
         stringResource(Res.string.heading_label_authenticate_at_device_title)
     } else {
         stringResource(Res.string.heading_label_show_data)
@@ -108,35 +103,35 @@ fun PresentationGraphView(
                 onNavigateUp = onNavigateUp,
                 navigateUpIsClose = navigateUpIsClose,
             ) {
-                AuthenticationReceivedStartPageContent(
-                    presentationRequest = presentationRequest,
-                    credentialQueryIdsSelectedForPresentation = credentialQueryIdsSelectedForPresentation,
-                    authenticateAtRelyingParty = authenticateAtRelyingParty,
-                    serviceProviderLogo = serviceProviderLogo,
-                    serviceProviderLocalizedName = serviceProviderNameLocalized,
-                    serviceProviderLocalizedLocation = serviceProviderLocationLocalized,
-                    onAbort = onNavigateUp,
-                    onContinue = {
-                        navController.navigate(PresentationBuilderGraphRoute) {
-                            popUpTo(PresentationStartRoute) {
-                                inclusive = false
+                val startPageViewModel = remember(
+                    type,
+                    presentationRequest,
+                    queryKeysSelectedForPresentation,
+                    relyingPartyValidation,
+                    transactionData,
+                ) {
+                    AuthenticationReceivedStartPageViewModel(
+                        type = type,
+                        serviceProviderLogo = serviceProviderLogo,
+                        serviceProviderLocalizedName = serviceProviderNameLocalized,
+                        serviceProviderLocalizedLocation = serviceProviderLocationLocalized,
+                        presentationRequest = presentationRequest,
+                        queryKeysSelectedForPresentation = queryKeysSelectedForPresentation,
+                        relyingPartyValidation = relyingPartyValidation,
+                        transactionData = transactionData,
+                        onAbort = onNavigateUp,
+                        onContinue = {
+                            navController.navigate(PresentationBuilderGraphRoute) {
+                                popUpTo(PresentationStartRoute) {
+                                    inclusive = false
+                                }
+                                restoreState = true
                             }
-                            restoreState = true
-                        }
-                    },
-                    additionalDataView = if(transactionData != null) {
-                        {
-                            Spacer(modifier = Modifier.height(32.dp))
-                            TransactionDataView(transactionData)
-                        }
-                    } else {
-                        null
-                    },
-                    errorAction = onError,
-                    trustListService = trustListService,
-                    request = request,
-                    relyingPartyValidation = relyingPartyValidation,
-                )
+                        },
+                        trustListService = trustListService,
+                    )
+                }
+                AuthenticationReceivedStartPageContent(vm = startPageViewModel, errorAction = onError)
             }
         }
 
@@ -145,7 +140,7 @@ fun PresentationGraphView(
             Box {
                 PresentationBuilderGraphView(
                     title = selectionPageTitle,
-                    authenticateAtRelyingParty = authenticateAtRelyingParty,
+                    type = type,
                     serviceProviderLocalizedName = serviceProviderNameLocalized,
                     serviceProviderLocalizedLocation = serviceProviderLocationLocalized,
                     selectionProvider = selectionProvider,
@@ -174,9 +169,8 @@ fun PresentationGraphView(
                     trustListService = trustListService,
                     fixedCredentialSelection = fixedCredentialSelection,
                     fixedCredentialQuerySelections = fixedCredentialQuerySelections,
-                    request = request,
                     relyingPartyValidation = relyingPartyValidation,
-                    showRelyingPartyValidationOnSelection = !showStartRoute,
+                    showRelyingPartyOnSelection = !showStartRoute,
                 )
                 if (isSubmitting) {
                     PresentationSubmittingView()

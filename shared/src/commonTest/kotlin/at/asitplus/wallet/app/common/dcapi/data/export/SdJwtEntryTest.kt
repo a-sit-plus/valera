@@ -1,6 +1,6 @@
 package at.asitplus.wallet.app.common.dcapi.data.export
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.cbor.Cbor
 import kotlinx.serialization.decodeFromByteArray
@@ -15,14 +15,15 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalSerializationApi::class)
 class SdJwtEntryTest {
-    private fun export(json: String): SdJwtEntry = SdJwtEntry.fromJson(
+    private fun export(json: String, holderBound: Boolean = true): SdJwtEntry = SdJwtEntry.fromJson(
         jwtId = "synthetic-document",
         verifiableCredentialType = "urn:example:synthetic",
         claims = Json.parseToJsonElement(json).jsonObject,
+        holderBound = holderBound,
         attributeLabel = { path ->
             when (path) {
-                NormalizedJsonPath() + "family_name" -> "Family name"
-                NormalizedJsonPath() + "addresses" + "country" -> "Country"
+                DCQLClaimsPathPointer("family_name") -> "Family name"
+                DCQLClaimsPathPointer("addresses", "country") -> "Country"
                 else -> null
             }
         },
@@ -117,6 +118,19 @@ class SdJwtEntryTest {
     }
 
     @Test
+    fun doesNotCompareStringsLongerThanTheLimit() {
+        val limitValue = "x".repeat(MAX_COMPARISON_VALUE_LENGTH)
+        val longValue = "y".repeat(MAX_COMPARISON_VALUE_LENGTH + 1)
+        val root = export("""{"at_limit":"$limitValue","picture":"$longValue"}""").claimsTree
+
+        assertEquals(limitValue, root.members.getValue("at_limit").value)
+        val picture = root.members.getValue("picture")
+        assertEquals("string", picture.kind)
+        assertEquals("", picture.value)
+        assertEquals("y".repeat(128) + "...", picture.displayValue)
+    }
+
+    @Test
     fun cborRoundTripPreservesTreeAndRequiredVersionWithoutEncodingDefaults() {
         val entry = export("""{"object":{},"array":[],"null":null,"empty":"","nested":[[1,true,"1"]]}""")
         val cbor = Cbor { encodeDefaults = false }
@@ -125,8 +139,9 @@ class SdJwtEntryTest {
 
         // JSON uses the same generated serializer descriptor and exposes exact wire field names.
         val wire = Json { encodeDefaults = false }.encodeToJsonElement(SdJwtEntry.serializer(), entry).jsonObject
-        assertEquals(setOf("documentId", "vct", "claimsFormatVersion", "claimsTree"), wire.keys)
+        assertEquals(setOf("documentId", "vct", "claimsFormatVersion", "claimsTree", "keyBound"), wire.keys)
         assertEquals("1", wire.getValue("claimsFormatVersion").jsonPrimitive.content)
+        assertEquals("true", wire.getValue("keyBound").jsonPrimitive.content)
         assertFalse("claims" in wire)
         val tree = wire.getValue("claimsTree").jsonObject
         assertEquals("object", tree.getValue("kind").jsonPrimitive.content)
@@ -136,5 +151,16 @@ class SdJwtEntryTest {
         assertFalse("elements" in members.getValue("array").jsonObject)
         assertFalse("value" in members.getValue("null").jsonObject)
         assertEquals("string", members.getValue("empty").jsonObject.getValue("kind").jsonPrimitive.content)
+    }
+
+    @Test
+    fun exportsHolderBindingAlsoWithoutEncodingDefaults() {
+        val cbor = Cbor { encodeDefaults = false }
+        listOf(true, false).forEach { holderBound ->
+            val entry = export("""{"family_name":"Musterfrau"}""", holderBound)
+            assertEquals(holderBound, cbor.decodeFromByteArray<SdJwtEntry>(cbor.encodeToByteArray(entry)).holderBound)
+            val wire = Json { encodeDefaults = false }.encodeToJsonElement(SdJwtEntry.serializer(), entry).jsonObject
+            assertEquals(holderBound.toString(), wire.getValue("keyBound").jsonPrimitive.content)
+        }
     }
 }

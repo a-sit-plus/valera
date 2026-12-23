@@ -1,7 +1,8 @@
 diff --git a/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp b/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp
+index 10038add..0126a7ac 100644
 --- a/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp
 +++ b/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp
-@@ -268,12 +268,13 @@ void Combination::addToCredmanPicker(const Request& request) const {
+@@ -496,12 +496,13 @@ void Combination::addToCredmanPicker(const Request& request) const {
                  memcpy(icon, credential->bitmap.data(), credential->bitmap.size());
              }
              if (credmanRuntimeVersion >= 2) {
@@ -17,17 +18,18 @@ diff --git a/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp b/shar
                          nullptr,
                          nullptr,
 diff --git a/shared/src/androidMain/kotlin/matcher/matcher.cpp b/shared/src/androidMain/kotlin/matcher/matcher.cpp
+index 706b51f4..8c658024 100644
 --- a/shared/src/androidMain/kotlin/matcher/matcher.cpp
 +++ b/shared/src/androidMain/kotlin/matcher/matcher.cpp
-@@ -52,7 +52,6 @@ extern "C" void matcher(void) {
+@@ -55,7 +55,6 @@ extern "C" void matcher(void) {
                          for (auto const &combination: combinations) {
                              combination.addToCredmanPicker(*request);
                          }
 -                        break;
                      }
                  }
- 
-@@ -63,7 +62,6 @@ extern "C" void matcher(void) {
+
+@@ -66,7 +65,6 @@ extern "C" void matcher(void) {
                      for (auto const &combination: combinations) {
                          combination.addToCredmanPicker(*request);
                      }

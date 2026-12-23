@@ -2,6 +2,8 @@ package at.asitplus.wallet.app.common
 
 import at.asitplus.wallet.app.common.presentation.LocalPresentmentSessionCoordinator
 import data.storage.DataStoreService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.cancel
 import org.koin.core.qualifier.named
 import org.koin.mp.KoinPlatform
@@ -16,8 +18,11 @@ private fun createWalletSessionScope(
     promptModel: PromptModel,
     platformAdapter: PlatformAdapter,
     dataStoreService: DataStoreService,
+    resolveHolderKeysOnly: Boolean,
 ): SessionHandle {
-    val keystoreService = KeystoreService(dataStoreService)
+    val keystoreDispatcher = Dispatchers.IO.limitedParallelism(1)
+    val holderKeyFactory = at.asitplus.wallet.app.common.keys.PlatformHolderKeyFactory(keystoreDispatcher)
+    val keystoreCapabilitiesChecker = KeystoreCapabilitiesChecker(keystoreDispatcher, holderKeyFactory)
     val httpService = KoinPlatform.getKoin().get<HttpService>()
     registerCredentialMetadata(buildContext, dataStoreService, httpService)
     val scope = KoinPlatform.getKoin().createScope(
@@ -47,7 +52,10 @@ private fun createWalletSessionScope(
             promptModel = promptModel,
             platformAdapter = platformAdapter,
             dataStoreService = dataStoreService,
-            keystoreService = keystoreService,
+            keystoreDispatcher = keystoreDispatcher,
+            holderKeyFactory = holderKeyFactory,
+            keystoreCapabilitiesChecker = keystoreCapabilitiesChecker,
+            resolveHolderKeysOnly = resolveHolderKeysOnly,
             sessionCoroutineScope = sessionCoroutineScope
         )
     )
@@ -81,9 +89,11 @@ fun createMainWalletSessionScope(
         promptModel = promptModel,
         platformAdapter = platformAdapter,
         dataStoreService = dataStoreService,
+        resolveHolderKeysOnly = false,
     ).also { sessionHandle ->
         sessionHandle.scope.get<WalletMain>().apply {
             startBackgroundWork()
+            startHolderKeyMaintenance()
             startDcApiCredentialRegistration()
         }
     }
@@ -98,6 +108,8 @@ fun createMainWalletSessionScope(
  * the checks of every credential, the WRPRC trust anchors and the ZK circuits contributed to. Its requests refresh
  * stale Trust Lists themselves, the main app checks the rest, and a presentation loads the ZK circuits when it is
  * finalized.
+ * @param resolveHolderKeysOnly whether this process only resolves holder keys, as the iOS extension does, see
+ * [at.asitplus.wallet.app.common.keys.HolderKeyManager].
  */
 fun createTransientFlowWalletSessionScope(
     sessionName: String,
@@ -108,6 +120,7 @@ fun createTransientFlowWalletSessionScope(
     platformAdapter: PlatformAdapter,
     dataStoreService: DataStoreService,
     startBackgroundWork: Boolean = true,
+    resolveHolderKeysOnly: Boolean = false,
 ): SessionHandle = createWalletSessionScope(
     sessionName = sessionName,
     intentState = intentState,
@@ -116,6 +129,7 @@ fun createTransientFlowWalletSessionScope(
     promptModel = promptModel,
     platformAdapter = platformAdapter,
     dataStoreService = dataStoreService,
+    resolveHolderKeysOnly = resolveHolderKeysOnly,
 ).also { sessionHandle ->
     if (startBackgroundWork) sessionHandle.scope.get<WalletMain>().startBackgroundWork()
 }

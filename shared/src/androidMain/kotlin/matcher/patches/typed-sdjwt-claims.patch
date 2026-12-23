@@ -1,5 +1,5 @@
 diff --git a/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp b/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp
-index 3818afb..371d56e 100644
+index 0126a7ac..92c50e7b 100644
 --- a/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp
 +++ b/shared/src/androidMain/kotlin/matcher/CredentialDatabase.cpp
 @@ -10,6 +10,51 @@ extern "C" {
@@ -62,15 +62,15 @@ index 3818afb..371d56e 100644
 
      const auto& enforceIdentifierMatching =
              topMap->get("enforceTrustedAuthorityAndReaderIdentifierMatching");
-@@ -50,6 +96,7 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
-         bool supportsPortraitImageEquivalence = false;
+@@ -57,6 +103,7 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
          bool omitClaims = false;
+         bool keyBound = true;
          std::map<std::string, std::string> claimDisplayNames;
 +        std::optional<SdJwtClaimNode> sdJwtTree;
          std::map resultingClaims = std::map<std::string, Claim>();
 
          auto& docProtocolsPtr = cred->get("protocols");
-@@ -162,6 +209,8 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
+@@ -174,6 +221,8 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
          auto& sdjwtPtr = cred->get("sdjwt");
          if (sdjwtPtr != nullptr) {
              auto sdjwt = sdjwtPtr->asMap();
@@ -79,7 +79,7 @@ index 3818afb..371d56e 100644
              documentId = sdjwt->get("documentId")->asTstr()->value();
              vcVct = sdjwt->get("vct")->asTstr()->value();
 
-@@ -200,19 +249,14 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
+@@ -227,19 +276,14 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
                  }
              }
 
@@ -106,15 +106,15 @@ index 3818afb..371d56e 100644
          }
 
          credentials.push_back(
-@@ -232,6 +276,7 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
-                 claimDisplayNames
+@@ -262,6 +306,7 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
+                 keyBound
              )
          );
 +        credentials.back().sdJwtClaimsTree = std::move(sdJwtTree);
      }
  }
 
-@@ -297,7 +342,134 @@ std::string Credential::lookupClaimDisplayName(const std::vector<std::string>& p
+@@ -327,7 +372,134 @@ std::string Credential::lookupClaimDisplayName(const std::vector<std::string>& p
      return path.back();
  }
 
@@ -250,7 +250,7 @@ index 3818afb..371d56e 100644
      if (omitClaims) {
          bool isDeviceSigned = false;
 diff --git a/shared/src/androidMain/kotlin/matcher/CredentialDatabase.h b/shared/src/androidMain/kotlin/matcher/CredentialDatabase.h
-index ec83f5a..6da72ca 100644
+index 799ed267..315e0eef 100644
 --- a/shared/src/androidMain/kotlin/matcher/CredentialDatabase.h
 +++ b/shared/src/androidMain/kotlin/matcher/CredentialDatabase.h
 @@ -5,6 +5,7 @@
@@ -277,7 +277,7 @@ index ec83f5a..6da72ca 100644
  struct Credential {
      std::string title;
      std::string subtitle;
-@@ -67,6 +77,10 @@ struct Credential {
+@@ -76,6 +86,10 @@ struct Credential {
      // Maps from claimName to Claim.
      std::map<std::string, Claim> claims;
 
@@ -289,10 +289,10 @@ index ec83f5a..6da72ca 100644
      mutable std::map<std::string, Claim> dynamicDeviceClaims;
 
 diff --git a/shared/src/androidMain/kotlin/matcher/dcql.cpp b/shared/src/androidMain/kotlin/matcher/dcql.cpp
-index 66c28af..b02b553 100644
+index 826671ab..24800502 100644
 --- a/shared/src/androidMain/kotlin/matcher/dcql.cpp
 +++ b/shared/src/androidMain/kotlin/matcher/dcql.cpp
-@@ -3,6 +3,8 @@
+@@ -5,6 +5,8 @@
  #include "logger.h"
  #include "paths.h"
  #include "base64.h"
@@ -301,7 +301,7 @@ index 66c28af..b02b553 100644
 
  extern "C" {
  #include "credentialmanager.h"
-@@ -44,48 +46,71 @@ DcqlQuery DcqlQuery::parse(cJSON* dcqlQuery) {
+@@ -46,48 +48,71 @@ DcqlQuery DcqlQuery::parse(cJSON* dcqlQuery) {
                  id = std::string(cJSON_GetStringValue(idObj));
              }
              std::vector<std::string> path;
@@ -392,8 +392,8 @@ index 66c28af..b02b553 100644
              requestedClaims.push_back(requestedClaim);
          }
 
-@@ -242,6 +267,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
-     for (auto& query: dcqlCredentialQueries) {
+@@ -268,6 +293,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
+             !query.hasTransactionData;
          std::vector<Credential*> credsSatifyingMeta;
          for (auto& cred: credentialDatabase->credentials) {
 +            if (query.format == "dc+sd-jwt" && !cred.sdJwtClaimsTree.has_value()) {
@@ -402,7 +402,7 @@ index 66c28af..b02b553 100644
              if (!cred.supportsProtocol(protocol)) {
                  continue;
              }
-@@ -292,8 +320,14 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
+@@ -333,8 +361,14 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
              credsSatifyingMeta.push_back(&cred);
          }
 
@@ -418,10 +418,11 @@ index 66c28af..b02b553 100644
                  if (query.lenientClaimMatching) {
                      bool failedRequiredClaim = false;
 diff --git a/shared/src/androidMain/kotlin/matcher/dcql.h b/shared/src/androidMain/kotlin/matcher/dcql.h
-index 1fac79d..7a5ad00 100644
+index 970a8012..aed50c5b 100644
 --- a/shared/src/androidMain/kotlin/matcher/dcql.h
 +++ b/shared/src/androidMain/kotlin/matcher/dcql.h
-@@ -12,4 +12,16 @@ extern "C" {
+@@ -33,11 +33,31 @@ inline bool isMdlAgeOverDataElement(
+            parseMdlAgeOverThreshold(elem) >= 0;
  }
 
 +struct DcqlPathSegment {
@@ -438,7 +439,7 @@ index 1fac79d..7a5ad00 100644
 +
  struct DcqlRequestedClaim {
      std::string id;
-@@ -17,4 +29,17 @@ struct DcqlRequestedClaim {
+     std::vector<std::string> values;
      std::vector<std::string> path;
 
 +    // Legacy strings above remain for mdoc/other request producers. SD-JWT uses only these
@@ -449,10 +450,6 @@ index 1fac79d..7a5ad00 100644
 +    bool invalidRequest = false;
 +    bool hasValueConstraint = false;
 +
-+    DcqlRequestedClaim(std::string id_, std::vector<std::string> values_,
-+                       std::vector<std::string> path_, bool retain_)
-+        : id(std::move(id_)), values(std::move(values_)), path(std::move(path_)),
-+          intentToRetain(retain_) {}
-+
      // Only relevant for ISO mdoc
-     bool intentToRetain;
+     bool intentToRetain = false;
+     bool iso18013MdlAgeOverSubstitution = false;

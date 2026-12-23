@@ -15,19 +15,21 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import at.asitplus.KmmResult
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.iso.DocRequestSubmissionOption
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.openid.dcql.DCQLClaimsQueryResult
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult
-import at.asitplus.wallet.app.common.TrustListService
+import at.asitplus.openid.dcql.DCQLCredentialSubmissionOption
 import at.asitplus.openid.dcql.DCQLCredentialQueryMatchingResult.*
+import at.asitplus.wallet.app.common.ZkMode
 import at.asitplus.wallet.app.common.domain.platform.ImageDecoder
-import at.asitplus.wallet.app.common.thirdParty.kotlinx.serialization.json.leafNodeList
+import at.asitplus.wallet.app.common.thirdParty.kotlinx.serialization.json.leafClaims
 import at.asitplus.wallet.lib.agent.SdJwtDecoded
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialToJsonConverter.toJsonElement
 import at.asitplus.wallet.lib.jws.SdJwtSigned
+import data.credentials.labeledDisclosedAttributes
 import data.credentials.labeledPresentationAttributes
 import data.credentials.toCredentialAdapter
 import data.credentials.CredentialAdapter
@@ -36,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonObject
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.buildJsonObject
 import org.koin.compose.koinInject
 import ui.composables.credentials.CredentialSelectionCardHeader
@@ -47,41 +48,110 @@ import ui.models.ResolvedCredential
 import ui.models.toFallbackResolvedCredential
 import ui.models.toResolvedCredential
 
-
-
+/** A credential for a DCQL credential query, showing the claims it discloses, which [option] matches. */
 @Composable
 fun DCQLCredentialQuerySubmissionSelectionOption(
     isSelected: Boolean,
     onToggleSelection: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    allowMultiSelection: Boolean,
+    option: DCQLCredentialSubmissionOption<SubjectCredentialStore.StoreEntry>,
+    freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
+    onLoadingChanged: (Boolean) -> Unit = {},
+    onError: (Throwable) -> Unit = {},
+    /** How the verifier asks for the credential, shown in the card unless [ZkMode.UNKNOWN]. */
+    zkMode: ZkMode = ZkMode.UNKNOWN,
+) = CredentialSubmissionSelectionOption(
+    isSelected = isSelected,
+    onToggleSelection = onToggleSelection,
+    modifier = modifier,
+    allowMultiSelection = allowMultiSelection,
+    credential = option.credential,
+    disclosure = option.matchingResult,
+    labelAttributes = { adapter ->
+        adapter.labeledPresentationAttributes(
+            option.credential.presentationAttributes(option.matchingResult)
+        )
+    },
+    freshnessState = freshnessState,
+    onLoadingChanged = onLoadingChanged,
+    onError = onError,
+    zkMode = zkMode,
+)
+
+/** An ISO mdoc for a document request, showing the data elements of [option] it discloses. */
+@Composable
+fun IsoDocRequestSubmissionSelectionOption(
+    isSelected: Boolean,
+    onToggleSelection: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    decodeToBitmap: ImageDecoder = koinInject(),
+    allowMultiSelection: Boolean,
+    option: DocRequestSubmissionOption<SubjectCredentialStore.StoreEntry>,
+    freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
+    onLoadingChanged: (Boolean) -> Unit = {},
+    onError: (Throwable) -> Unit = {},
+    /** How the verifier asks for the credential, shown in the card unless [ZkMode.UNKNOWN]. */
+    zkMode: ZkMode = ZkMode.UNKNOWN,
+) = CredentialSubmissionSelectionOption(
+    isSelected = isSelected,
+    onToggleSelection = onToggleSelection,
+    modifier = modifier,
+    allowMultiSelection = allowMultiSelection,
+    credential = option.credential,
+    disclosure = option.disclosedElements,
+    labelAttributes = { adapter ->
+        option.credential.labeledDisclosedAttributes(
+            scheme = adapter.scheme,
+            disclosedAttributes = option.disclosedElements.map {
+                DCQLClaimsPathPointer(it.namespace, it.dataElementIdentifier)
+            },
+            decodeImage = { decodeToBitmap(it) },
+        )
+    },
+    freshnessState = freshnessState,
+    onLoadingChanged = onLoadingChanged,
+    onError = onError,
+    zkMode = zkMode,
+)
+
+/**
+ * A credential that matches a query, to choose for it, showing what [labelAttributes] finds it discloses, which
+ * [disclosure] determines.
+ */
+@Composable
+private fun CredentialSubmissionSelectionOption(
+    isSelected: Boolean,
+    onToggleSelection: (() -> Unit)?,
+    modifier: Modifier,
     decodeToBitmap: ImageDecoder = koinInject(),
     allowMultiSelection: Boolean,
     credential: SubjectCredentialStore.StoreEntry,
-    matchingResult: KmmResult<DCQLCredentialQueryMatchingResult>,
+    disclosure: Any,
+    labelAttributes: (CredentialAdapter) -> List<Pair<String, Attribute?>>,
     freshnessState: StateFlow<CredentialFreshnessValidationStateUiModel>,
-    trustListService: TrustListService,
-    onLoadingChanged: (Boolean) -> Unit = {},
-    onError: (Throwable) -> Unit = {},
+    onLoadingChanged: (Boolean) -> Unit,
+    onError: (Throwable) -> Unit,
+    zkMode: ZkMode,
 ) {
     val credentialFreshnessValidationState by freshnessState.collectAsState()
     val previewState by produceState<CredentialPreviewState>(
         CredentialPreviewState.Loading,
         credential,
-        matchingResult,
+        disclosure,
     ) {
         value = withContext(Dispatchers.Default) {
             catchingUnwrapped {
                 val resolutionResult = catchingUnwrapped { credential.toResolvedCredential() }
                 val resolvedCredential = resolutionResult
                     .getOrElse { credential.toFallbackResolvedCredential() }
-                val genericAttributeList = credential.presentationAttributes(matchingResult)
                 val credentialAdapter = credential.toCredentialAdapter(resolvedCredential.scheme) {
                     decodeToBitmap(it)
                 }
                 CredentialPreviewState.Ready(
                     resolvedCredential = resolvedCredential,
                     credentialAdapter = credentialAdapter,
-                    labeledAttributes = credentialAdapter.labeledPresentationAttributes(genericAttributeList),
+                    labeledAttributes = labelAttributes(credentialAdapter),
                     loadingError = resolutionResult.exceptionOrNull(),
                 )
             }.fold(
@@ -101,18 +171,12 @@ fun DCQLCredentialQuerySubmissionSelectionOption(
     val preview = previewState as? CredentialPreviewState.Ready ?: return
     val displayCredential = preview.resolvedCredential
 
-    val trustState by trustListService
-        .observeTrustStateForEntry(flowOf(displayCredential))
-        .collectAsState(initial = TrustState.EVALUATING)
-
     CredentialSelectionCardLayout(
-        isError = matchingResult.isFailure || when (val it = credentialFreshnessValidationState) {
+        isError = when (val it = credentialFreshnessValidationState) {
             is CredentialFreshnessValidationStateUiModel.Done -> !it.credentialFreshnessSummary.isNotBad
             CredentialFreshnessValidationStateUiModel.Loading -> false
         },
-        onClick = onToggleSelection.takeIf {
-            matchingResult.isSuccess
-        } ?: {}.takeIf {
+        onClick = onToggleSelection ?: {}.takeIf {
             isSelected // make it look like it is enabled as long as it is selected
         },
         isSelected = isSelected,
@@ -120,21 +184,14 @@ fun DCQLCredentialQuerySubmissionSelectionOption(
     ) {
         CredentialSelectionCardHeader(
             credentialFreshnessValidationState = credentialFreshnessValidationState,
-            matchingException = matchingResult.exceptionOrNull(),
             credential = displayCredential,
             modifier = Modifier.fillMaxWidth(),
             allowMultiSelection = allowMultiSelection,
         )
 
-        TrustStatusBanner(
-            trustState = trustState,
-            modifier = Modifier.padding(vertical = 12.dp)
-        )
+        ZkModeBanner(zkMode, Modifier.padding(bottom = 12.dp))
 
         CredentialSummaryCardContent(preview.credentialAdapter)
-        matchingResult.exceptionOrNull()?.message?.let {
-            BigErrorText(it)
-        }
         HorizontalDivider(modifier = Modifier.fillMaxWidth())
         AnimatedVisibility(!isSelected) {
             Text(preview.labeledAttributes.joinToString(", ") { it.first })
@@ -170,29 +227,25 @@ private sealed interface CredentialPreviewState {
 }
 
 private fun SubjectCredentialStore.StoreEntry.presentationAttributes(
-    matchingResult: KmmResult<DCQLCredentialQueryMatchingResult>,
-): List<Pair<NormalizedJsonPath, Any>> = when (val result = matchingResult.getOrNull()) {
-    null,
-    AllClaimsMatchingResult -> allClaims().leafNodeList().map {
-        it.normalizedJsonPath to it.value
-    }
+    matchingResult: DCQLCredentialQueryMatchingResult,
+): List<Pair<DCQLClaimsPathPointer, Any>> = when (val result = matchingResult) {
+    AllClaimsMatchingResult -> allClaims().leafClaims()
 
     // only claims that are not selectively disclosable will be presented
-    AllMandatoryClaimsMatchingResult -> mandatoryClaims().leafNodeList().map {
-        it.normalizedJsonPath to it.value
-    }
+    AllMandatoryClaimsMatchingResult -> mandatoryClaims().leafClaims()
 
+    // each claim once, also if several claims queries select it, e.g. one of its path and one with a wildcard, as it is
+    // presented once: an mdoc returns a data element once, and SD-JWT disclosures are a set
     is ClaimsQueryResults -> result.claimsQueryResults.flatMap {
         when (it) {
             is DCQLClaimsQueryResult.IsoMdocResult -> listOf(
-                NormalizedJsonPath() + it.namespace + it.claimName to it.claimValue,
+                DCQLClaimsPathPointer(it.namespace, it.claimName) to it.claimValue,
             )
 
-            is DCQLClaimsQueryResult.JsonResult -> it.nodeList.map { node ->
-                node.normalizedJsonPath to node.value
-            }
+            // selected claims have concrete paths of names and indices only
+            is DCQLClaimsQueryResult.JsonResult -> it.selectedClaims.map { claim -> claim.path to claim.value }
         }
-    }
+    }.distinctBy { (path, _) -> path }
 }
 
 /** Claims that are presented even without being requested, because they are not selectively disclosable. */

@@ -114,7 +114,7 @@ internal open class ValidationReportFixtures(val now: Instant = Instant.parse("2
             disclosedItems = emptyList(),
             requiredClaims = requiredClaims,
             holderBinding = NotApplicable,
-            timeliness = TimelinessValidation(timeliness, details = null),
+            timeliness = TimelinessValidation(timeliness, validity = null),
             status = status,
         ),
         policy = policy,

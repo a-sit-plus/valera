@@ -13,6 +13,7 @@ import at.asitplus.wallet.app.common.WalletMain
 import at.asitplus.wallet.app.common.extractCertificateChain
 import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.app.common.validation.integrityRejection
+import at.asitplus.wallet.lib.agent.CredentialMatchingResult
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
@@ -84,7 +85,7 @@ class PresentationViewModel(
             requireNotNull(deviceRequest) { "No ISO device request initialized" }
         )
 
-    override suspend fun findMatchingCredentials(): Result<at.asitplus.wallet.lib.agent.CredentialMatchingResult<SubjectCredentialStore.StoreEntry>> =
+    override suspend fun findMatchingCredentials(): Result<CredentialMatchingResult<SubjectCredentialStore.StoreEntry>> =
         catchingUnwrapped {
             walletMain.holderAgent.matchPresentationRequestAgainstCredentialStore(presentationRequest).getOrThrow()
         }

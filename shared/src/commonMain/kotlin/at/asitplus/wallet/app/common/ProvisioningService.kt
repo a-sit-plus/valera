@@ -12,13 +12,12 @@ import at.asitplus.openid.SupportedCredentialFormatSdJwt
 import at.asitplus.openid.SupportedCredentialFormatW3cVcJsonLd
 import at.asitplus.openid.SupportedCredentialFormatW3cVcJwt
 import at.asitplus.openid.SupportedCredentialFormatW3cVcJwtJsonLd
-import at.asitplus.signum.indispensable.equalsCryptographically
 import at.asitplus.signum.indispensable.josef.JsonWebToken
 import at.asitplus.signum.indispensable.josef.JwsCompactTyped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
-import at.asitplus.signum.indispensable.josef.toJsonWebKey
 import at.asitplus.wallet.app.common.attestation.AttestationService
 import at.asitplus.wallet.app.common.data.SettingsRepository
+import at.asitplus.wallet.app.common.keys.HolderKeyManager
 import at.asitplus.wallet.app.common.validation.IssuerValidationUi
 import at.asitplus.wallet.app.common.validation.PendingCredentialReview
 import at.asitplus.wallet.app.common.validation.ValidationPolicies
@@ -30,7 +29,6 @@ import at.asitplus.wallet.app.common.validation.toUi
 import at.asitplus.wallet.lib.agent.CredentialRenewalInfo
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
 import at.asitplus.wallet.lib.agent.HolderAgent
-import at.asitplus.wallet.lib.agent.KeyMaterial
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.AttributeIndex
@@ -43,11 +41,12 @@ import at.asitplus.wallet.lib.ktor.openid.OpenId4VciKtorClient
 import at.asitplus.wallet.lib.ktor.openid.ProvisioningContext
 import at.asitplus.wallet.lib.oauth2.ClientAttestation
 import at.asitplus.wallet.lib.oauth2.OAuth2Client
+import at.asitplus.wallet.lib.oidvci.AttestationProofCreator
 import at.asitplus.wallet.lib.oidvci.CredentialIdentifierInfo
+import at.asitplus.wallet.lib.oidvci.JwtProofCreator
 import at.asitplus.wallet.lib.oidvci.LoadedIssuerMetadata
 import at.asitplus.wallet.lib.oidvci.OpenId4VciClient
 import at.asitplus.wallet.lib.oidvci.ReceivedCredential
-import at.asitplus.wallet.lib.utils.MapStore
 import at.asitplus.wallet.lib.validation.IssuerMetadataValidator
 import at.asitplus.wallet.lib.validation.ValidationDecision
 import data.credentials.claimLabel
@@ -58,7 +57,6 @@ import data.storage.WalletSubjectCredentialStore
 import data.storage.persistentStringMapStore
 import io.github.aakira.napier.Napier
 import io.ktor.http.URLBuilder
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
@@ -70,13 +68,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import ui.navigation.IntentService
+import kotlin.time.Duration.Companion.milliseconds
 
 
 class ProvisioningService(
     private val intentService: IntentService,
     private val dataStoreService: DataStoreService,
-    private val keyMaterial: KeyMaterial,
-    private val keystoreService: KeystoreService,
+    private val holderKeyManager: HolderKeyManager,
     private val holderAgent: HolderAgent,
     private val subjectCredentialStore: WalletSubjectCredentialStore,
     private val config: SettingsRepository,
@@ -119,9 +117,13 @@ class ProvisioningService(
         dataStoreService = dataStoreService,
         preferenceKey = Configuration.DATASTORE_KEY_PROVISIONING_INSTANCE_ATTESTATION_BY_STATE,
     )
-    private val activeProvisioningStateStore = persistentStringMapStore(
-        dataStoreService = dataStoreService,
-        preferenceKey = Configuration.DATASTORE_KEY_ACTIVE_PROVISIONING_STATE,
+    private val browserProvisioning = BrowserProvisioningFlow(
+        activeStates = persistentStringMapStore(
+            dataStoreService, Configuration.DATASTORE_KEY_ACTIVE_PROVISIONING_STATE,
+        ),
+        contexts = provisioningContextStore,
+        attestations = provisioningInstanceAttestationStore,
+        codeVerifiers = stateToCodeStore,
     )
 
     private val redirectUrl = "asitplus-wallet://wallet.a-sit.plus/app/callback/provisioning"
@@ -157,8 +159,8 @@ class ProvisioningService(
         return enabled
     }
 
-    private suspend fun clearCaches(resetAttestation: Boolean = true) {
-        if (resetAttestation && activeProvisioningStateStore.get(ACTIVE_PROVISIONING_STATE_KEY) == null) {
+    private suspend fun clearCaches(resetAttestation: Boolean = true, startingBrowserFlow: Boolean = false) {
+        if (resetAttestation && (startingBrowserFlow || !browserProvisioning.isActive())) {
             attestationService.reset()
         } else if (resetAttestation) {
             Napier.w("Keeping instance attestation while a provisioning browser flow is active")
@@ -167,42 +169,26 @@ class ProvisioningService(
         vciClientCached = null
     }
 
-    private suspend fun vciClient(): OpenId4VciClient = vciClientCached ?: OpenId4VciClient(
-        loadKeyAttestation = attestationService::loadKeyAttestation,
-        keyMaterial = keyMaterial,
+    /**
+     * Proves a new key from [holderKeyManager] for every credential request, also a retry, as a `jwt` or an
+     * `attestation` proof, whichever the issuer accepts.
+     */
+    private fun vciClient(clientId: String): OpenId4VciClient = vciClientCached ?: OpenId4VciClient(
+        proofCreators = listOf(
+            JwtProofCreator(
+                keySupplier = holderKeyManager,
+                loadKeyAttestation = attestationService::loadKeyAttestation,
+                clientId = clientId,
+            ),
+            AttestationProofCreator(
+                loadKeyAttestation = attestationService::loadKeyAttestation,
+                keySupplier = holderKeyManager,
+            ),
+        ),
     ).also { vciClientCached = it }
 
-    private suspend fun openId4VciClient(): OpenId4VciKtorClient {
-        assertProofKeyConsistent()
-        return openId4VciClientCached ?: buildOpenId4VciClient()
-    }
-
-    /**
-     * Verifies that the [keyMaterial] used to sign OID4VCI credential-request proofs still matches the
-     * key actually present in the platform key store. A mismatch means the in-memory key material has
-     * gone stale (e.g. the hardware key was invalidated and re-created); signing a proof with it would
-     * be rejected by the issuer at `ProofValidator.validateJwtProof`. We fail fast with a clear error
-     * and drop all cached clients/attestations, so a fresh key (and a matching key attestation) is used
-     * once the key material has been re-derived.
-     */
-    private suspend fun assertProofKeyConsistent() {
-        val proofThumbprint = keyMaterial.jsonWebKey.jwkThumbprint
-        val liveKey = keystoreService.liveSigningPublicKey()
-        val liveThumbprint = liveKey?.toJsonWebKey()?.jwkThumbprint
-        Napier.d("Proof key consistency check: proofKey=$proofThumbprint, liveKeyStore=$liveThumbprint")
-        if (liveKey == null) {
-            Napier.w("Proof key consistency check: no live signing key under KS_ALIAS, skipping guard")
-            return
-        }
-        if (!liveKey.equalsCryptographically(keyMaterial.publicKey)) {
-            Napier.e(
-                "Proof signing key mismatch: proof would be signed with $proofThumbprint, " +
-                        "but key store holds $liveThumbprint. Invalidating caches."
-            )
-            clearCaches()
-            throw ProofKeyMismatchException(expected = liveThumbprint, actual = proofThumbprint)
-        }
-    }
+    private suspend fun openId4VciClient(): OpenId4VciKtorClient =
+        openId4VciClientCached ?: buildOpenId4VciClient()
 
     private suspend fun buildOpenId4VciClient(): OpenId4VciKtorClient = run {
         val clientId = currentClientId()
@@ -221,7 +207,7 @@ class ProvisioningService(
         OpenId4VciKtorClient(
             httpClient = client,
             oauth2Client = oAuth2Client,
-            vciClient = vciClient(),
+            vciClient = vciClient(clientId),
             clientAttestation = clientAttestation,
             dpopKeyMaterial = clientAttestation?.keyMaterial ?: EphemeralKeyWithoutCert(),
             issuerMetadataValidator = issuerMetadataValidator,
@@ -265,37 +251,46 @@ class ProvisioningService(
         reissuingStoreEntryId: StoreEntryId? = null
     ) {
         provisioningFlowMutex.withLock {
-            clearAbandonedProvisioningFlow()
-            clearCaches()
-            config.set(host = credentialIssuer)
-            cookieStorage.reset()
-            openId4VciClient().startProvisioningWithAuthRequestReturningResult(
-                credentialIssuer,
-                credentialIdentifierInfos,
-                reissuingStoreEntryId
-            ).getOrThrow().run {
-                storeContextOpenIntent()
+            startBrowserProvisioning {
+                clearCaches(startingBrowserFlow = true)
+                config.set(host = credentialIssuer)
+                cookieStorage.reset()
+                openId4VciClient().startProvisioningWithAuthRequestReturningResult(
+                    credentialIssuer,
+                    credentialIdentifierInfos,
+                    reissuingStoreEntryId,
+                ).getOrThrow()
             }
         }
     }
 
-    private suspend fun CredentialIssuanceResult.OpenUrlForAuthnRequest.storeContextOpenIntent() {
-        provisioningContextStore.put(context.state, joseCompliantSerializer.encodeToString(context))
-        storeCurrentInstanceAttestation(context.state)
-        markActiveProvisioningState(context.state)
-        Napier.d("Stored provisioning context for state ${context.state}")
-        try {
+    private suspend fun startBrowserProvisioning(
+        prepare: suspend () -> CredentialIssuanceResult.OpenUrlForAuthnRequest,
+    ) = browserProvisioning.start(
+        prepare = prepare,
+        stateOf = { it.context.state },
+        persist = { request ->
+            val state = request.context.state
+            provisioningContextStore.put(state, joseCompliantSerializer.encodeToString(request.context))
+            storeCurrentInstanceAttestation(state)
+            Napier.d("Stored provisioning context for state $state")
+        },
+        open = { request ->
             intentService.openIntent(
-                url = url,
+                url = request.url,
                 redirectUri = redirectUrl,
-                intentType = IntentService.IntentType.ProvisioningResumeIntent
+                intentType = IntentService.IntentType.ProvisioningResumeIntent,
             )
-        } catch (e: Throwable) {
-            cleanupProvisioningState(context.state)
-            throw e
-        }
-    }
+        },
+    )
 
+    internal suspend fun abandonBrowserLogin(state: String, onReissueAbandoned: (StoreEntryId) -> Unit): Boolean =
+        browserProvisioning.abandon(state) { context ->
+            context?.let {
+                joseCompliantSerializer.decodeFromString<ProvisioningContext>(it)
+                    .reissuingStoreEntryId?.let(onReissueAbandoned)
+            }
+        }
 
     /**
      * Called after getting the redirect back from ID Austria to the Issuing Service
@@ -307,79 +302,43 @@ class ProvisioningService(
         onProgress: ((LoadingMessageKey) -> Unit)? = null,
     ): StoredCredentials {
         Napier.d("handleResponse with $redirectedUrl")
-        val storedState = provisioningFlowMutex.withLock {
-            takeProvisioningState(redirectedUrl)
-        }
-            ?: throw IllegalStateException(
-                "No provisioning context found for callback state ${redirectedUrl.stateParameter()}"
-            )
-
-        try {
-            if (config.walletProviderAttestationEnabled.first()) {
-                storedState.instanceAttestation?.let {
-                    attestationService.restoreInstanceAttestation(it)
+        val state = URLBuilder(redirectedUrl).parameters["state"]
+        require(!state.isNullOrBlank()) { "Missing state in provisioning callback" }
+        return browserProvisioning.resume(state) { contextJson, instanceAttestation ->
+            val context = joseCompliantSerializer.decodeFromString<ProvisioningContext>(contextJson)
+            val reissuingId = context.reissuingStoreEntryId
+            try {
+                if (config.walletProviderAttestationEnabled.first()) {
+                    instanceAttestation?.let {
+                        attestationService.restoreInstanceAttestation(JwsCompactTyped<JsonWebToken>(it))
+                    }
                 }
-            }
-            onProgress?.invoke(LoadingMessageKey.IssuingCredential)
-            clearCaches(resetAttestation = false)
-            return openId4VciClient().resumeWithAuthCode(redirectedUrl, storedState.context).getOrThrow().let { result ->
+                onProgress?.invoke(LoadingMessageKey.IssuingCredential)
+                clearCaches(resetAttestation = false)
+                val result = openId4VciClient().resumeWithAuthCode(redirectedUrl, context).getOrThrow()
                 val idsBefore =
                     subjectCredentialStore.observeStoreContainer().first().credentials.map { it.first }.toSet()
-                Napier.d("resumeWithAuthCode idsBefore=$idsBefore")
                 Napier.d("resumeWithAuthCode received ${result.credentialsByConfiguration.size} credential(s)")
                 onProgress?.invoke(LoadingMessageKey.StoringCredential)
-                // A credential replacing a stored one is not reviewed, as the stored one is removed below
-                val underReview = mutableListOf<PendingCredentialReview.Entry>()
-                    .takeIf { storedState.context.reissuingStoreEntryId == null }
+                // A credential replacing a stored one is not reviewed, as the stored one is removed below.
+                val underReview = mutableListOf<PendingCredentialReview.Entry>().takeIf { reissuingId == null }
                 val storageResults = result.credentialsByConfiguration.map { (issued, credential) ->
                     storeCredential(credential, issued.scheme, issued.refreshToken, underReview)
                 }
-                val needsReview = storageResults.any { it.getOrNull() == null }
                 val storedEntryIds = resolveNewStoreEntryIds(idsBefore, storageResults.count { it.getOrNull() != null })
-                Napier.d("resumeWithAuthCode resolved storeEntryIds=$storedEntryIds")
-
-                if (storageResults.all { it.isSuccess }) {
-                    storedState.context.reissuingStoreEntryId?.let { id ->
-                        subjectCredentialStore.removeStoreEntryById(id)
-                        statusUpdater?.invoke(id, RefreshStatus.Succeeded)
-                    }
-                } else {
-                    storedState.context.reissuingStoreEntryId?.let { statusUpdater?.invoke(it, RefreshStatus.Failed) }
-                    storageResults.first { it.isFailure }.getOrThrow()
+                storageResults.firstOrNull { it.isFailure }?.getOrThrow()
+                reissuingId?.let { id ->
+                    subjectCredentialStore.removeStoreEntryById(id)
+                    statusUpdater?.invoke(id, RefreshStatus.Succeeded)
                 }
                 underReview?.takeIf { it.isNotEmpty() }?.let { pendingCredentialReview.replace(it) }
-                StoredCredentials(storedEntryIds, needsReview)
+                StoredCredentials(storedEntryIds, storageResults.any { it.getOrNull() == null })
+            } catch (e: Throwable) {
+                reissuingId?.let { statusUpdater?.invoke(it, RefreshStatus.Failed) }
+                throw e
             }
-        } finally {
-            clearActiveProvisioningState(storedState.state)
         }
     }
-
-    private data class StoredProvisioningState(
-        val state: String,
-        val context: ProvisioningContext,
-        val instanceAttestation: JwsCompactTyped<JsonWebToken>?,
-    )
-
-    private suspend fun takeProvisioningState(redirectedUrl: String): StoredProvisioningState? {
-        val state = redirectedUrl.stateParameter()
-        state?.let { callbackState ->
-            validateActiveProvisioningState(callbackState)
-            provisioningContextStore.remove(callbackState)?.let { contextJson ->
-                val instanceAttestation = provisioningInstanceAttestationStore.remove(callbackState)
-                    ?.let { JwsCompactTyped<JsonWebToken>(it) }
-                return StoredProvisioningState(
-                    state = callbackState,
-                    context = joseCompliantSerializer.decodeFromString<ProvisioningContext>(contextJson),
-                    instanceAttestation = instanceAttestation,
-                )
-            }
-        } ?: Napier.w("Provisioning callback has no state parameter")
-
-        return null
-    }
-
-    private fun String.stateParameter(): String? = URLBuilder(this).parameters["state"]
 
     private suspend fun storeCurrentInstanceAttestation(state: String) {
         if (!config.walletProviderAttestationEnabled.first()) {
@@ -391,39 +350,6 @@ class ProvisioningService(
             return
         }
         provisioningInstanceAttestationStore.put(state, instanceAttestation.toString())
-    }
-
-    /**
-     * A leftover active state means the previous browser flow was abandoned (the user never
-     * returned via the redirect): clear it and its stored context, so a new flow can start.
-     */
-    private suspend fun clearAbandonedProvisioningFlow() = clearAbandonedProvisioningFlow(
-        activeProvisioningStateStore = activeProvisioningStateStore,
-        provisioningContextStore = provisioningContextStore,
-        provisioningInstanceAttestationStore = provisioningInstanceAttestationStore,
-    )
-
-    private suspend fun markActiveProvisioningState(state: String) {
-        activeProvisioningStateStore.put(ACTIVE_PROVISIONING_STATE_KEY, state)
-    }
-
-    private suspend fun validateActiveProvisioningState(callbackState: String) {
-        activeProvisioningStateStore.get(ACTIVE_PROVISIONING_STATE_KEY)?.let { activeState ->
-            validateProvisioningCallbackStateValue(callbackState, activeState)
-        }
-    }
-
-    private suspend fun clearActiveProvisioningState(state: String) {
-        val activeState = activeProvisioningStateStore.get(ACTIVE_PROVISIONING_STATE_KEY)
-        if (activeState == state) {
-            activeProvisioningStateStore.remove(ACTIVE_PROVISIONING_STATE_KEY)
-        }
-    }
-
-    private suspend fun cleanupProvisioningState(state: String) {
-        provisioningContextStore.remove(state)
-        provisioningInstanceAttestationStore.remove(state)
-        clearActiveProvisioningState(state)
     }
 
     @Throws(Throwable::class)
@@ -481,19 +407,21 @@ class ProvisioningService(
         onProgress: ((LoadingMessageKey) -> Unit)? = null,
     ): StoredCredentialIssuanceResult {
         val result = provisioningFlowMutex.withLock {
-            clearAbandonedProvisioningFlow()
-            onProgress?.invoke(LoadingMessageKey.IssuingCredential)
-            val result = openId4VciClient().loadCredentialWithOfferReturningResult(
-                credentialOffer,
-                credentialIdentifierInfos,
-                transactionCode,
-                authorizationServerMetadata
-            ).getOrThrow()
-            if (result is CredentialIssuanceResult.OpenUrlForAuthnRequest) {
-                Napier.d("loadCredentialWithOffer requires browser auth")
-                result.storeContextOpenIntent()
+            val request = suspend {
+                onProgress?.invoke(LoadingMessageKey.IssuingCredential)
+                openId4VciClient().loadCredentialWithOfferReturningResult(
+                    credentialOffer,
+                    credentialIdentifierInfos,
+                    transactionCode,
+                    authorizationServerMetadata,
+                ).getOrThrow()
             }
-            result
+            // VC-K prefers the pre-authorized grant when present. Only the authorization-code path needs the browser.
+            if (credentialOffer.grants?.preAuthorizedCode != null) {
+                request()
+            } else {
+                startBrowserProvisioning { request() as CredentialIssuanceResult.OpenUrlForAuthnRequest }
+            }
         }
 
         return when (result) {
@@ -530,23 +458,23 @@ class ProvisioningService(
     @Throws(Throwable::class)
     suspend fun keepCredentialsUnderReview(): List<StoreEntryId> {
         val idsBefore = subjectCredentialStore.observeStoreContainer().first().credentials.map { it.first }.toSet()
-        val entries = pendingCredentialReview.take()
-        entries.forEach { storeAfterUserConsent(it.prepared) }
-        return resolveNewStoreEntryIds(idsBefore, entries.size)
+        // Each entry leaves the review only once stored, so its key stays held until then
+        val stored = pendingCredentialReview.keep { storeAfterUserConsent(it.prepared) }
+        return resolveNewStoreEntryIds(idsBefore, stored)
     }
 
     /** Drops every credential under review, as the user decided not to keep it. */
-    fun discardCredentialsUnderReview() = pendingCredentialReview.clear()
+    suspend fun discardCredentialsUnderReview() = pendingCredentialReview.discard()
 
     /**
-     * Validates [credential] as the type of [scheme] under [ValidationPolicies.issuance] with the key and validator of
-     * the [holderAgent], see [ReceivedCredential.prepareCredentialStorage], and stores it if it is accepted, returning
+     * Validates [credential] as the type of [scheme] under [ValidationPolicies.issuance] with the validator of the
+     * [holderAgent], see [ReceivedCredential.prepareCredentialStorage], and stores it if it is accepted, returning
      * its entry. A credential rejected only for problems the user may tolerate, e.g. an
      * untrusted issuer, an expired one, an unknown status, or claims its type requires that the issuer left out, waits
      * in [underReview] if it is set, so `null` is returned; otherwise, e.g. when refreshing a
      * credential in the background, it is stored nevertheless, as before. A credential failing a check of its
-     * integrity, e.g. its signature or its binding to the key of the wallet, or one that can not be decoded at all,
-     * fails with that check, see [integrityRejection]. Every problem of a rejected credential is logged.
+     * integrity, e.g. its signature or its binding to a proof key of its request, or one that can not be decoded at
+     * all, fails with that check, see [integrityRejection]. Every problem of a rejected credential is logged.
      */
     private suspend fun storeCredential(
         credential: ReceivedCredential,
@@ -568,7 +496,7 @@ class ProvisioningService(
         when {
             outcome.integrityFailed || prepared.validation.unacceptedCredential == null ->
                 throw report.integrityRejection() ?: report.rejection()
-                    ?: IllegalStateException("The credential has not been stored")
+                ?: IllegalStateException("The credential has not been stored")
 
             underReview != null && report.needsReview() -> null.also {
                 underReview += PendingCredentialReview.Entry(prepared, scheme, outcome)
@@ -611,7 +539,7 @@ class ProvisioningService(
 
 }
 
-private fun validateProvisioningCallbackStateValue(callbackState: String, expectedState: String) {
+internal fun validateProvisioningCallbackStateValue(callbackState: String, expectedState: String) {
     require(callbackState.isNotBlank()) { "Missing state in provisioning callback" }
     require(callbackState == expectedState) { "Provisioning callback state does not match active flow" }
 }
@@ -624,26 +552,6 @@ internal fun validateProvisioningCallbackState(redirectedUrl: String, expectedSt
     }
     validateProvisioningCallbackStateValue(callbackState.orEmpty(), expectedState)
 }
-
-/** Removes an abandoned browser flow's active-state marker and per-state context, if any. */
-internal suspend fun clearAbandonedProvisioningFlow(
-    activeProvisioningStateStore: MapStore<String, String>,
-    provisioningContextStore: MapStore<String, String>,
-    provisioningInstanceAttestationStore: MapStore<String, String>,
-) {
-    activeProvisioningStateStore.remove(ACTIVE_PROVISIONING_STATE_KEY)?.let { state ->
-        Napier.w("Clearing abandoned provisioning browser flow for state $state")
-        provisioningContextStore.remove(state)
-        provisioningInstanceAttestationStore.remove(state)
-    }
-}
-
-internal const val ACTIVE_PROVISIONING_STATE_KEY = "active"
-class ProofKeyMismatchException(expected: String?, actual: String?) : IllegalStateException(
-    "The credential proof signing key no longer matches the device key store " +
-            "(key store holds $expected, key material advertises $actual). " +
-            "The key material must be re-derived before issuing credentials."
-)
 
 suspend fun SupportedCredentialFormat.resolveCredentialScheme(): CredentialScheme? = when (this) {
     is SupportedCredentialFormatIsoMdoc -> AttributeIndex.resolveIdentifier(docType, ISO_MDOC)

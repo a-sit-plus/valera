@@ -4,11 +4,34 @@
 #include <string>
 #include <vector>
 #include <optional>
+#include <set>
 
 #include "CredentialDatabase.h"
 
 extern "C" {
 #include "cJSON.h"
+}
+
+inline int parseMdlAgeOverThreshold(const std::string& elem) {
+    if (elem.size() != 11 || elem.compare(0, 9, "age_over_") != 0) {
+        return -1;
+    }
+    char tens = elem[9];
+    char ones = elem[10];
+    if (tens < '0' || tens > '9' || ones < '0' || ones > '9') {
+        return -1;
+    }
+    return (tens - '0') * 10 + (ones - '0');
+}
+
+inline bool isMdlAgeOverDataElement(
+        const std::string& docType,
+        const std::string& ns,
+        const std::string& elem
+) {
+    return docType == "org.iso.18013.5.1.mDL" &&
+           ns == "org.iso.18013.5.1" &&
+           parseMdlAgeOverThreshold(elem) >= 0;
 }
 
 struct DcqlPathSegment {
@@ -36,13 +59,21 @@ struct DcqlRequestedClaim {
     bool invalidRequest = false;
     bool hasValueConstraint = false;
 
-    DcqlRequestedClaim(std::string id_, std::vector<std::string> values_,
-                       std::vector<std::string> path_, bool retain_)
-        : id(std::move(id_)), values(std::move(values_)), path(std::move(path_)),
-          intentToRetain(retain_) {}
-
     // Only relevant for ISO mdoc
-    bool intentToRetain;
+    bool intentToRetain = false;
+    bool iso18013MdlAgeOverSubstitution = false;
+
+    DcqlRequestedClaim(
+            std::string id_,
+            std::vector<std::string> values_,
+            std::vector<std::string> path_,
+            bool intentToRetain_,
+            bool iso18013MdlAgeOverSubstitution_ = false
+    ) : id(std::move(id_)),
+        values(std::move(values_)),
+        path(std::move(path_)),
+        intentToRetain(intentToRetain_),
+        iso18013MdlAgeOverSubstitution(iso18013MdlAgeOverSubstitution_) {}
 
     std::string joinPath() const {
         std::string ret;
@@ -75,6 +106,9 @@ struct DcqlCredentialQuery {
     std::vector<DcqlClaimSet> claimSets;
 
     bool lenientClaimMatching = false;
+    bool multiple = false;
+    bool keyBindingRequired = true;
+    bool hasTransactionData = false;
 
     DcqlCredentialQuery(
             std::string id_,
@@ -85,11 +119,16 @@ struct DcqlCredentialQuery {
             std::vector<std::vector<uint8_t>> readerAuthAkis_,
             std::vector<DcqlRequestedClaim> requestedClaims_,
             std::vector<DcqlClaimSet> claimSets_,
-            bool lenientClaimMatching_ = false
+            bool lenientClaimMatching_ = false,
+            bool multiple_ = false,
+            bool keyBindingRequired_ = true,
+            bool hasTransactionData_ = false
     ) : id(id_), format(format_), mdocDocType(mdocDocType_), vctValues(vctValues_),
         issuerIdentifiers(issuerIdentifiers_), readerAuthAkis(readerAuthAkis_),
         requestedClaims(requestedClaims_), claimSets(claimSets_),
-        lenientClaimMatching(lenientClaimMatching_) {}
+        lenientClaimMatching(lenientClaimMatching_), multiple(multiple_),
+        keyBindingRequired(keyBindingRequired_),
+        hasTransactionData(hasTransactionData_) {}
 
     DcqlRequestedClaim* findRequestedClaim(const std::string& claimId);
 };
@@ -142,5 +181,13 @@ struct DcqlResponse {
     std::vector<DcqlResponseCredentialSet> credentialSets;
 
     std::vector<DcqlResponseCredentialSet> consolidateCredentialSets() const;
-    std::vector<Combination> getCredentialCombinations();
+    // With useCaseRules, the credential sets are the use cases of an ISO mdoc device request, whose options are their
+    // document sets and whose credential queries are their document requests, see MdocRequest
+    std::vector<Combination> getCredentialCombinations(bool useCaseRules = false);
+
+    bool sharesCredentialQueriesBetweenSets() const;
+    bool satisfiesUseCaseRules(
+            const std::set<std::string>& presentedCredentialQueryIds,
+            const std::vector<bool>& choosesConsolidatedOption
+    ) const;
 };

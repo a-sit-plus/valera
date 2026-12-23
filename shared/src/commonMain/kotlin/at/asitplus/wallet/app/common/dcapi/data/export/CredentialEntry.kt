@@ -16,7 +16,10 @@ data class CredentialEntry(
     @SerialName("mdoc")
     val isoEntry: IsoMdocEntry? = null,
     @SerialName("sdjwt")
-    val sdJwtEntry: SdJwtEntry? = null
+    val sdJwtEntry: SdJwtEntry? = null,
+    /** The only field the picker shows for this credential when a request names no claim to show */
+    @SerialName("noClaimsRequestedText")
+    val noClaimsRequestedText: String? = null,
 ) {
 
     override fun equals(other: Any?): Boolean {
@@ -33,6 +36,7 @@ data class CredentialEntry(
         } else if (other.bitmap != null) return false
         if (isoEntry != other.isoEntry) return false
         if (sdJwtEntry != other.sdJwtEntry) return false
+        if (noClaimsRequestedText != other.noClaimsRequestedText) return false
 
         return true
     }
@@ -43,6 +47,7 @@ data class CredentialEntry(
         result = 31 * result + (bitmap?.contentHashCode() ?: 0)
         result = 31 * result + (isoEntry?.hashCode() ?: 0)
         result = 31 * result + (sdJwtEntry?.hashCode() ?: 0)
+        result = 31 * result + (noClaimsRequestedText?.hashCode() ?: 0)
         return result
     }
 }

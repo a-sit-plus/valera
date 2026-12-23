@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.wallet.app.common.toDisplayString
 import at.asitplus.wallet.lib.data.CredentialScheme
 import data.PersonalDataCategory
 import data.credentials.CredentialAdapter
@@ -18,13 +19,13 @@ import ui.composables.LabeledContent
 @Composable
 fun GenericDataCardContent(
     credentialScheme: CredentialScheme,
-    attributes: List<Pair<NormalizedJsonPath, @Composable () -> Unit>>,
+    attributes: List<Pair<DCQLClaimsPathPointer, @Composable () -> Unit>>,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
         attributes.mapIndexed { index, it ->
             LabeledContent(
-                label = credentialScheme.metadataLabel(it.first) ?: it.first.toString(),
+                label = credentialScheme.metadataLabel(it.first) ?: it.first.toDisplayString(),
                 content = it.second,
                 modifier = if (index == attributes.lastIndex) {
                     Modifier
@@ -40,7 +41,7 @@ fun getGenericAttributeRepresentations(
     credentialScheme: CredentialScheme,
     personalDataCategory: PersonalDataCategory,
     credentialAdapter: CredentialAdapter,
-): List<Pair<NormalizedJsonPath, @Composable () -> Unit>> {
+): List<Pair<DCQLClaimsPathPointer, @Composable () -> Unit>> {
     val attributeCategorization = CredentialAttributeCategorization.load(
         credentialScheme,
         credentialAdapter.representation

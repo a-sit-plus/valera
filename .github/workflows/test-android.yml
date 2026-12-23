@@ -21,16 +21,16 @@ on:
 
 jobs:
   build-and-test-android:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted", "android"]' || '["ubuntu-latest"]') }}
     env:
       KOTLIN_VERSION_ENV: ${{ inputs.kotlin-version }}
       TESTBALLOON_VERSION_OVERRIDE: ${{ inputs.testballoon-version }}
     steps:
       - name: Common setup
-        uses: a-sit-plus/internal-workflows/.github/actions/common-setup@xcode-26
+        uses: a-sit-plus/internal-workflows/.github/actions/common-setup@main
         with:
           override-cache: ${{ inputs.override-cache }}
-          enable-kvm: true
+          enable-kvm: ${{ !github.event.repository.private }}
 
       - name: Build apk
         run: ./gradlew -U :androidApp:compileDebugSources
@@ -38,7 +38,7 @@ jobs:
           CI: true
 
       - name: Run Android tests
-        run: ./gradlew -Dkotlin.build.report.json.directory="$PWD/metrics" pixel2api35AndroidDeviceTest
+        run: ./gradlew -Dkotlin.build.report.json.directory="$PWD/metrics" pixel2api37AndroidDeviceTest
         env:
           CI: true
 

@@ -21,16 +21,18 @@ on:
 
 jobs:
   build-and-test-ios:
-    runs-on: macos-latest
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted", "macOS", "utm"]' || '["macos-26"]') }}
     env:
       KOTLIN_VERSION_ENV: ${{ inputs.kotlin-version }}
       TESTBALLOON_VERSION_OVERRIDE: ${{ inputs.testballoon-version }}
     steps:
       - name: Common setup
-        uses: a-sit-plus/internal-workflows/.github/actions/common-setup@xcode-26
+        uses: a-sit-plus/internal-workflows/.github/actions/common-setup@69884bb201bcb5745a222a0e226cc27910917198
         with:
           override-cache: ${{ inputs.override-cache }}
           setup-xcode: "true"
+          # Only the private UTM runners need a pinned Xcode; empty falls back to the action's default
+          xcode-version: ${{ github.event.repository.private && '27.2' || '' }}
 
       - name: Prepare files from secrets
         run: |
@@ -60,3 +62,14 @@ jobs:
           list-suites: failed
           list-tests: failed
           use-actions-summary: true
+      # The JUnit XML holds the stdout of each test, e.g. the Napier log of the end-to-end UI test, which neither the
+      # Gradle output nor the test report above show
+      - name: Upload test results (KMP on iOS)
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ios-test-results
+          path: |
+            shared/build/test-results/iosSimulatorArm64Test/
+            shared/build/reports/tests/iosSimulatorArm64Test/
+          if-no-files-found: ignore

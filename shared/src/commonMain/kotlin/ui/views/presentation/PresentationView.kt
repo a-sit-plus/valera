@@ -1,6 +1,5 @@
 package ui.views.presentation
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,46 +8,52 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.heading_label_select_data
+import at.asitplus.valera.resources.heading_label_show_data
 import at.asitplus.valera.resources.info_text_holder_connecting_to_verifier
 import at.asitplus.valera.resources.presentation_connecting_to_verifier
 import at.asitplus.valera.resources.presentation_initialised
 import at.asitplus.valera.resources.presentation_missing_permission
 import at.asitplus.valera.resources.presentation_permission_required
 import at.asitplus.valera.resources.presentation_waiting_for_request
-import at.asitplus.wallet.app.common.SnackbarService
 import at.asitplus.wallet.app.common.TrustListService
 import at.asitplus.wallet.app.common.presentation.MdocPresentmentMechanism
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
+import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.multipaz.compose.permissions.rememberBluetoothPermissionState
 import ui.composables.buttons.CancelButton
-import ui.viewmodels.authentication.AuthenticationConsentViewModel
+import ui.models.CredentialFreshnessSummaryModelEvaluator
+import ui.presentation.AuthenticationReceivedStartPageContent
+import ui.presentation.CommonPresentationPageScaffold
+import ui.presentation.IsoPresentationBuilderGraphView
+import ui.presentation.PresentationType
+import ui.presentation.toCredentialSelectionProvider
 import ui.viewmodels.authentication.AuthenticationNoCredentialViewModel
-import ui.viewmodels.authentication.AuthenticationSelectionIsoDeviceRequestViewModel
+import ui.viewmodels.authentication.AuthenticationReceivedStartPageViewModel
 import ui.viewmodels.authentication.AuthenticationViewState
 import ui.viewmodels.authentication.PresentationStateModel
 import ui.viewmodels.authentication.PresentationViewModel
 import ui.views.LoadingView
-import ui.views.authentication.AuthenticationConsentView
 import ui.views.authentication.AuthenticationNoCredentialView
-import ui.views.authentication.AuthenticationSelectionIsoDeviceRequestView
-import ui.views.authentication.AuthenticationSelectionViewScaffold
 import kotlin.time.Duration.Companion.seconds
 
 // Based on the identity-credential sample code
@@ -63,22 +68,21 @@ import kotlin.time.Duration.Companion.seconds
  * @param presentationViewModel the [PresentationViewModel] to use.
  * @param onPresentmentComplete called when the presentment is complete.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PresentationView(
     presentationViewModel: PresentationViewModel,
     onPresentmentComplete: () -> Unit,
     coroutineScope: CoroutineScope,
-    snackbarService: SnackbarService,
     onError: (Throwable) -> Unit,
     trustListService: TrustListService
 ) {
     val presentationStateModel = presentationViewModel.presentationStateModel
     DisposableEffect(presentationViewModel) {
-        val previousOnUnauthenticated = presentationViewModel.walletMain.keyMaterial.onUnauthenticated
-        presentationViewModel.walletMain.keyMaterial.onUnauthenticated = {}
+        val previousOnUnauthenticated = presentationViewModel.walletMain.signingUiCallbacks.onUnauthenticated
+        presentationViewModel.walletMain.signingUiCallbacks.onUnauthenticated = {}
         onDispose {
-            presentationViewModel.walletMain.keyMaterial.onUnauthenticated = previousOnUnauthenticated
+            presentationViewModel.walletMain.signingUiCallbacks.onUnauthenticated = previousOnUnauthenticated
         }
     }
 
@@ -118,31 +122,16 @@ fun PresentationView(
         PresentationStateModel.State.PROCESSING -> {}
         PresentationStateModel.State.WAITING_FOR_DOCUMENT_SELECTION -> {
             when (presentationViewModel.viewState) {
-                AuthenticationViewState.Consent -> {
-                    AuthenticationConsentView(
-                        vm = AuthenticationConsentViewModel(
-                            spName = presentationViewModel.spName,
-                            spLocation = presentationViewModel.spLocation,
-                            spImage = presentationViewModel.spImage,
-                            transactionData = presentationViewModel.transactionData,
-                            navigateUp = presentationViewModel.navigateUp,
-                            onCancel = { presentationViewModel.onCancel() },
-                            buttonConsent = {
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    presentationViewModel.onConsent()
-                                }
-                            },
-                            walletMain = presentationViewModel.walletMain,
-                            presentationRequest = presentationViewModel.presentationRequest,
-                            onClickLogo = presentationViewModel.onClickLogo,
-                            onUnauthenticated = {},
-                            verifierCertificateChain = presentationViewModel.verifierCertificateChain,
-                            relyingPartyValidation = presentationViewModel.relyingPartyValidation,
-                        ),
-                        onError = onError,
-                        trustListService = trustListService
-                    )
-                }
+                AuthenticationViewState.Consent -> ProximityStartPage(
+                    presentationViewModel = presentationViewModel,
+                    onConsent = {
+                        coroutineScope.launch(Dispatchers.IO) {
+                            presentationViewModel.onConsent()
+                        }
+                    },
+                    onError = onError,
+                    trustListService = trustListService,
+                )
 
                 AuthenticationViewState.NoMatchingCredential -> {
                     AuthenticationNoCredentialView(AuthenticationNoCredentialViewModel(
@@ -153,36 +142,17 @@ fun PresentationView(
 
                 AuthenticationViewState.Selection -> {
                     when (val matching = presentationViewModel.matchingCredentials) {
-                        is at.asitplus.wallet.lib.agent.DCQLMatchingResult -> {
-                            AuthenticationSelectionViewScaffold(
-                                title = stringResource(Res.string.heading_label_select_data),
-                                onNavigateUp = presentationViewModel.navigateUp,
-                                onClickLogo = presentationViewModel.onClickLogo,
-                                onNext = {
-                                    presentationViewModel.confirmSelection(null)
-                                },
-                            ) {
-                                Column {
-                                    // TODO: make string resources
-                                    Text("Implementation of DCQL Query Credential Selection is in progress.")
-                                    Text("Click continue to submit the credentials that are selected by default.")
-                                }
-                            }
+                        // a reader sends an ISO device request, never a DCQL query
+                        is at.asitplus.wallet.lib.agent.DCQLMatchingResult -> LaunchedEffect(matching) {
+                            onError(IllegalStateException("A proximity presentation can not answer a DCQL query"))
                         }
 
-                        is IsoDeviceRetrievalMatchingResult -> {
-                            AuthenticationSelectionIsoDeviceRequestView(
-                                vm = AuthenticationSelectionIsoDeviceRequestViewModel(
-                                    confirmSelections = { selections ->
-                                        presentationViewModel.confirmSelection(selections)
-                                    },
-                                    navigateUp = { presentationViewModel.viewState = AuthenticationViewState.Consent },
-                                    credentialMatchingResult = matching
-                                ),
-                                onClickLogo = presentationViewModel.onClickLogo,
-                                trustListService = trustListService
-                            )
-                        }
+                        is IsoDeviceRetrievalMatchingResult -> ProximityIsoSelection(
+                            presentationViewModel = presentationViewModel,
+                            matchingResult = matching,
+                            onError = onError,
+                            trustListService = trustListService,
+                        )
 
                     }
                 }
@@ -291,4 +261,68 @@ fun PresentationView(
             )
         }
     }
+}
+
+/** Shows the request of a reader before any credential is chosen, as for remote presentations. */
+@ExperimentalMaterial3Api
+@Composable
+private fun ProximityStartPage(
+    presentationViewModel: PresentationViewModel,
+    onConsent: () -> Unit,
+    onError: (Throwable) -> Unit,
+    trustListService: TrustListService,
+) {
+    val type = PresentationType.Proximity(presentationViewModel.verifierCertificateChain)
+    val viewModel = remember(presentationViewModel, type, presentationViewModel.relyingPartyValidation) {
+        AuthenticationReceivedStartPageViewModel(
+            type = type,
+            serviceProviderLogo = presentationViewModel.spImage,
+            serviceProviderLocalizedName = presentationViewModel.spName,
+            serviceProviderLocalizedLocation = presentationViewModel.spLocation,
+            presentationRequest = presentationViewModel.presentationRequest,
+            relyingPartyValidation = presentationViewModel.relyingPartyValidation,
+            transactionData = presentationViewModel.transactionData,
+            onAbort = { presentationViewModel.onCancel() },
+            onContinue = onConsent,
+            trustListService = trustListService,
+        )
+    }
+    CommonPresentationPageScaffold(
+        title = stringResource(Res.string.heading_label_show_data),
+        onNavigateUp = { presentationViewModel.onCancel() },
+        onClickLogo = presentationViewModel.onClickLogo,
+    ) {
+        AuthenticationReceivedStartPageContent(vm = viewModel, errorAction = onError)
+    }
+}
+
+/** Lets the user choose the use cases and credentials to present to a reader, see [IsoPresentationBuilderGraphView]. */
+@ExperimentalMaterial3Api
+@Composable
+private fun ProximityIsoSelection(
+    presentationViewModel: PresentationViewModel,
+    matchingResult: IsoDeviceRetrievalMatchingResult<SubjectCredentialStore.StoreEntry>,
+    onError: (Throwable) -> Unit,
+    trustListService: TrustListService,
+    checkCredentialFreshness: CredentialFreshnessSummaryModelEvaluator = koinInject(),
+) {
+    val scope = rememberCoroutineScope()
+    val credentialFreshnessProviders = remember(matchingResult) {
+        matchingResult.toCredentialSelectionProvider(scope) { checkCredentialFreshness(it) }
+            .credentialFreshnessProviders
+    }
+    IsoPresentationBuilderGraphView(
+        title = stringResource(Res.string.heading_label_select_data),
+        type = PresentationType.Proximity(presentationViewModel.verifierCertificateChain),
+        serviceProviderLocalizedName = presentationViewModel.spName,
+        serviceProviderLocalizedLocation = presentationViewModel.spLocation,
+        matchingResult = matchingResult,
+        credentialFreshnessProviders = credentialFreshnessProviders,
+        onClickLogo = presentationViewModel.onClickLogo,
+        onError = onError,
+        onNavigateUp = { presentationViewModel.viewState = AuthenticationViewState.Consent },
+        onSubmit = { presentationViewModel.confirmSelection(it) },
+        trustListService = trustListService,
+        relyingPartyValidation = presentationViewModel.relyingPartyValidation,
+    )
 }

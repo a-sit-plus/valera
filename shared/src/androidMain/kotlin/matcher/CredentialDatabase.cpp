@@ -84,10 +84,16 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
         auto title = cred->get("title")->asTstr()->value();
         auto subtitle = cred->get("subtitle")->asTstr()->value();
         auto bitmap = cred->get("bitmap")->asBstr()->value();
+        std::string noClaimsRequestedText = "";
+        auto& noClaimsRequestedTextPtr = cred->get("noClaimsRequestedText");
+        if (noClaimsRequestedTextPtr != nullptr && noClaimsRequestedTextPtr->asTstr() != nullptr) {
+            noClaimsRequestedText = noClaimsRequestedTextPtr->asTstr()->value();
+        }
 
         std::string documentId = "";
         std::string mdocDoctype = "";
         std::string vcVct = "";
+        std::vector<std::string> vcOtherVcts;
         std::vector<std::string> docProtocols = topProtocols;
         std::vector<std::vector<uint8_t>> issuerIdentifiers;
         std::vector<std::vector<uint8_t>> readerIdentifiers;
@@ -95,6 +101,7 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
         std::map<std::string, std::vector<std::string>> keyAuthorizedDataElements;
         bool supportsPortraitImageEquivalence = false;
         bool omitClaims = false;
+        bool keyBound = true;
         std::map<std::string, std::string> claimDisplayNames;
         std::optional<SdJwtClaimNode> sdJwtTree;
         std::map resultingClaims = std::map<std::string, Claim>();
@@ -115,6 +122,11 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
             auto mdoc = mdocPtr->asMap();
             documentId = mdoc->get("documentId")->asTstr()->value();
             mdocDoctype = mdoc->get("docType")->asTstr()->value();
+
+            const auto& keyBoundPtr = mdoc->get("keyBound");
+            if (keyBoundPtr != nullptr && keyBoundPtr->asBool() != nullptr) {
+                keyBound = keyBoundPtr->asBool()->value();
+            }
 
             const auto& piePtr = mdoc->get("supportsPortraitImageEquivalence");
             if (piePtr != nullptr && piePtr->asBool() != nullptr) {
@@ -214,6 +226,21 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
             documentId = sdjwt->get("documentId")->asTstr()->value();
             vcVct = sdjwt->get("vct")->asTstr()->value();
 
+            const auto& keyBoundPtr = sdjwt->get("keyBound");
+            if (keyBoundPtr != nullptr && keyBoundPtr->asBool() != nullptr) {
+                keyBound = keyBoundPtr->asBool()->value();
+            }
+
+            const auto& otherVctsPtr = sdjwt->get("otherVcts");
+            if (otherVctsPtr != nullptr && otherVctsPtr->asArray() != nullptr) {
+                auto arr = otherVctsPtr->asArray();
+                for (auto it = arr->begin(); it != arr->end(); ++it) {
+                    if ((*it)->asTstr() != nullptr) {
+                        vcOtherVcts.push_back((*it)->asTstr()->value());
+                    }
+                }
+            }
+
             const auto& omitClaimsPtr = sdjwt->get("omitClaims");
             if (omitClaimsPtr != nullptr && omitClaimsPtr->asBool() != nullptr) {
                 omitClaims = omitClaimsPtr->asBool()->value();
@@ -265,6 +292,7 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
                 documentId,
                 mdocDoctype,
                 vcVct,
+                vcOtherVcts,
                 docProtocols,
                 issuerIdentifiers,
                 readerIdentifiers,
@@ -273,7 +301,9 @@ CredentialDatabase::CredentialDatabase(const uint8_t* encodedDatabase, size_t en
                 resultingClaims,
                 supportsPortraitImageEquivalence,
                 omitClaims,
-                claimDisplayNames
+                claimDisplayNames,
+                noClaimsRequestedText,
+                keyBound
             )
         );
         credentials.back().sdJwtClaimsTree = std::move(sdJwtTree);
@@ -482,6 +512,9 @@ Claim* Credential::findMatchingClaim(const DcqlRequestedClaim& requestedClaim) {
                 isDeviceSigned = true;
             }
         }
+        if (isDeviceSigned && !keyBound) {
+            return nullptr;
+        }
         auto dynIt = dynamicDeviceClaims.find(joinedPath);
         if (dynIt == dynamicDeviceClaims.end()) {
             std::string displayName = isDeviceSigned ? "" : lookupClaimDisplayName(requestedClaim.path);
@@ -492,6 +525,51 @@ Claim* Credential::findMatchingClaim(const DcqlRequestedClaim& requestedClaim) {
             return &(newIt->second);
         }
         return &(dynIt->second);
+    }
+
+    if (requestedClaim.iso18013MdlAgeOverSubstitution &&
+        requestedClaim.values.empty() &&
+        mdocDocType == "org.iso.18013.5.1.mDL" &&
+        requestedClaim.path.size() == 2 &&
+        requestedClaim.path[0] == "org.iso.18013.5.1") {
+        int requestedAge = parseMdlAgeOverThreshold(requestedClaim.path[1]);
+        if (requestedAge >= 0) {
+            const std::string mdlPrefix = "org.iso.18013.5.1.";
+            Claim* bestTrueClaim = nullptr;
+            int bestTrueDiff = 1000;
+            Claim* bestFalseClaim = nullptr;
+            int bestFalseDiff = 1000;
+            for (auto& kv : claims) {
+                if (kv.second.isDeviceSigned) {
+                    continue;
+                }
+                if (kv.first.compare(0, mdlPrefix.size(), mdlPrefix) != 0) {
+                    continue;
+                }
+                int candidateAge = parseMdlAgeOverThreshold(kv.first.substr(mdlPrefix.size()));
+                if (candidateAge < 0) {
+                    continue;
+                }
+                if (kv.second.matchValue == "true") {
+                    if (candidateAge >= requestedAge) {
+                        int diff = candidateAge - requestedAge;
+                        if (diff < bestTrueDiff) {
+                            bestTrueDiff = diff;
+                            bestTrueClaim = &(kv.second);
+                        }
+                    }
+                } else if (kv.second.matchValue == "false") {
+                    if (candidateAge <= requestedAge) {
+                        int diff = requestedAge - candidateAge;
+                        if (diff < bestFalseDiff) {
+                            bestFalseDiff = diff;
+                            bestFalseClaim = &(kv.second);
+                        }
+                    }
+                }
+            }
+            return bestTrueClaim != nullptr ? bestTrueClaim : bestFalseClaim;
+        }
     }
 
     auto ret = claims.find(joinedPath);
@@ -511,7 +589,7 @@ Claim* Credential::findMatchingClaim(const DcqlRequestedClaim& requestedClaim) {
     }
 
     // Check KeyAuthorizations for device-signed data elements
-    if (requestedClaim.path.size() == 2) {
+    if (keyBound && requestedClaim.path.size() == 2) {
         const std::string& ns = requestedClaim.path[0];
         const std::string& elem = requestedClaim.path[1];
         bool authorized = false;
@@ -555,6 +633,9 @@ Claim* Credential::findMatchingClaim(const DcqlRequestedClaim& requestedClaim) {
 
     return nullptr;
 }
+
+// The text of the field shown when a request names no claim to show, if the app set none.
+static const char* DEFAULT_NO_CLAIMS_REQUESTED_TEXT = "No data requested";
 
 void Combination::addToCredmanPicker(const Request& request) const {
     uint32_t credmanRuntimeVersion = 0;
@@ -612,26 +693,12 @@ void Combination::addToCredmanPicker(const Request& request) const {
                 );
             }
 
-            if (match.claims.empty()) {
-                if (credmanRuntimeVersion >= 2) {
-                    ::AddFieldToEntrySet(entryId,
-                                         strdup("Requested attributes"),
-                                         strdup("All (mandatory) attributes"),
-                                         setId,
-                                         setIndex
-                    );
-                } else {
-                    ::AddFieldForStringIdEntry(entryId,
-                                               strdup("Requested attributes"),
-                                               strdup("All (mandatory) attributes")
-                    );
-                }
-            }
-
+            int fieldsAdded = 0;
             for (const auto &claim: match.claims) {
                 if (claim->isDeviceSigned) {
                     continue;
                 }
+                fieldsAdded++;
                 char *fieldValue = claim->omitValue ? nullptr : strdup(claim->value.c_str());
                 if (credmanRuntimeVersion >= 2) {
                     ::AddFieldToEntrySet(entryId,
@@ -645,6 +712,20 @@ void Combination::addToCredmanPicker(const Request& request) const {
                                                strdup(claim->displayName.c_str()),
                                                fieldValue
                     );
+                }
+            }
+
+            // Credential Manager does not show an entry without a field, and then tells the user
+            // their info wasn't found. That is the case for a request naming no claims at all, or
+            // only device-signed ones, so the entry gets one field saying no data is requested.
+            if (fieldsAdded == 0) {
+                const char* text = credential->noClaimsRequestedText.empty()
+                        ? DEFAULT_NO_CLAIMS_REQUESTED_TEXT
+                        : credential->noClaimsRequestedText.c_str();
+                if (credmanRuntimeVersion >= 2) {
+                    ::AddFieldToEntrySet(entryId, strdup(text), nullptr, setId, setIndex);
+                } else {
+                    ::AddFieldForStringIdEntry(entryId, strdup(text), nullptr);
                 }
             }
 

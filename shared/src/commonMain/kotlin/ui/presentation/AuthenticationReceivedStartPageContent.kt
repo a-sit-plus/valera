@@ -1,8 +1,6 @@
 package ui.presentation
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,156 +18,96 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import at.asitplus.catchingUnwrapped
+import at.asitplus.iso.DocRequestId
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
-import at.asitplus.openid.dcql.DCQLCredentialSetQuery
-import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.valera.resources.Res
-import at.asitplus.valera.resources.attribute_friendly_name_data_recipient_location
-import at.asitplus.valera.resources.attribute_friendly_name_data_recipient_name
-import at.asitplus.valera.resources.heading_label_authenticate_at_device_screen
-import at.asitplus.valera.resources.heading_label_show_data_third_party
-import at.asitplus.valera.resources.label_registration_cert_request
+import at.asitplus.valera.resources.heading_label_presentation_request
 import at.asitplus.valera.resources.prompt_send_above_data
-import at.asitplus.valera.resources.section_heading_data_recipient
 import at.asitplus.valera.resources.section_heading_requested_data
 import at.asitplus.valera.resources.text_label_credential_request_and
 import at.asitplus.valera.resources.text_label_credential_request_or
 import at.asitplus.valera.resources.text_label_mandatory_dataset
 import at.asitplus.valera.resources.text_label_optional_dataset
-import at.asitplus.valera.resources.trust_status_title
-import at.asitplus.valera.resources.trust_status_title_preliminary
 import at.asitplus.wallet.app.common.DcqlConsentData
-import at.asitplus.wallet.app.common.TrustListService
+import at.asitplus.wallet.app.common.IsoDeviceRequestConsentData
+import at.asitplus.wallet.app.common.catchingUnlessCancelled
 import at.asitplus.wallet.app.common.extractConsentData
-import at.asitplus.wallet.app.common.relyingParty.ui.RelyingPartyValidationView
-import at.asitplus.wallet.app.common.relyingParty.RelyingPartyValidationUi
 import at.asitplus.wallet.app.common.toCredentialQueryUiModel
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.stringResource
 import ui.composables.DataDisplaySection
-import ui.composables.IsoDeviceRequestPreview
 import ui.composables.PresentationRequestLoadingIndicator
 import ui.composables.ScreenHeading
 import ui.composables.TrustState
-import ui.composables.displayVerifierText
+import ui.composables.toCredentialQueryUiModel
+import ui.viewmodels.authentication.AuthenticationReceivedStartPageViewModel
+import ui.views.authentication.TransactionDataView
 
+/** Shows the first page of a presentation, see [AuthenticationReceivedStartPageViewModel]. */
 @Composable
 fun AuthenticationReceivedStartPageContent(
-    authenticateAtRelyingParty: Boolean,
-    serviceProviderLogo: ImageBitmap?,
-    serviceProviderLocalizedName: String?,
-    serviceProviderLocalizedLocation: String?,
-    additionalDataView: @Composable (() -> Unit)? = null,
-    onAbort: () -> Unit,
-    onContinue: () -> Unit,
-    presentationRequest: CredentialPresentationRequest?,
-    credentialQueryIdsSelectedForPresentation: Set<DCQLCredentialQueryIdentifier> = emptySet(),
+    vm: AuthenticationReceivedStartPageViewModel,
     errorAction: (Throwable) -> Unit,
-    trustListService: TrustListService,
-    request: RequestParametersFrom<*>? = null,
-    relyingPartyValidation: RelyingPartyValidationUi? = null,
-    showZkMode: Boolean = true,
-    /**
-     * The trust of the relying party before its request can be validated, e.g. from the certificates of the parsed
-     * request on iOS, shown as preliminary instead of the trust evaluated from [request].
-     */
-    preliminaryRelyingPartyTrust: Flow<TrustState>? = null,
 ) {
-    // A report of the relying party covers its trust, so it is evaluated separately only without one, e.g. for an
-    // ISO mdoc request over the DC API without reader authentication
-    val reportMissing = relyingPartyValidation?.outcome == null
-    val relyingPartyTrustState by remember(
-        trustListService,
-        request,
-        relyingPartyValidation,
-        preliminaryRelyingPartyTrust,
-    ) {
-        val evaluated = request.takeIf { reportMissing }
-        preliminaryRelyingPartyTrust?.takeIf { reportMissing }
-            ?: trustListService.observeTrustStateForRelyingParty(flowOf(evaluated))
-    }.collectAsState(initial = TrustState.EVALUATING)
+    val relyingPartyTrustState = vm.relyingPartyTrust?.collectAsState(initial = TrustState.EVALUATING)?.value
 
     Scaffold(
         bottomBar = {
             CommonBottomButtonsAbortContinue(
                 text = stringResource(Res.string.prompt_send_above_data),
-                onAbort = onAbort,
-                onContinue = onContinue,
+                onAbort = vm.onAbort,
+                onContinue = vm.onContinue,
             )
         }
     ) {
-        Box(modifier = Modifier.padding(it)) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(32.dp)
-            ) {
-                val title = if (authenticateAtRelyingParty) {
-                    stringResource(Res.string.heading_label_authenticate_at_device_screen)
-                } else {
-                    stringResource(Res.string.heading_label_show_data_third_party)
+        Column(modifier = Modifier.padding(it)) {
+            // The progress of the following pages, of which none is done yet
+            val credentialSetCount = remember(vm.presentationRequest) {
+                when (val request = vm.presentationRequest) {
+                    is CredentialPresentationRequest.DCQLRequest ->
+                        request.dcqlQuery.toPresentationBuilderCredentialSets().size
+
+                    is CredentialPresentationRequest.IsoDeviceRetrieval ->
+                        request.deviceRequest.toPresentationBuilderCredentialSets().size
+
+                    null -> 0
                 }
-                ScreenHeading(title)
+            }
+            PresentationProgressIndicator(completedSteps = 0, credentialSetCount = credentialSetCount)
+            Column(
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // The top bar already says whether the user authenticates or shows data
+                ScreenHeading(stringResource(Res.string.heading_label_presentation_request))
 
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(state = rememberScrollState())
                         .padding(bottom = 8.dp),
                 ) {
-                    if (serviceProviderLogo != null) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Image(
-                                bitmap = serviceProviderLogo,
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.height(64.dp),
-                            )
-                        }
-                    }
-
-                    DataDisplaySection(
-                        title = stringResource(Res.string.section_heading_data_recipient),
-                        data = listOfNotNull(
-                            serviceProviderLocalizedName?.let {
-                                stringResource(Res.string.attribute_friendly_name_data_recipient_name) to serviceProviderLocalizedName
-                            },
-                            serviceProviderLocalizedLocation?.takeIf { value -> value.isNotBlank() }?.let {
-                                stringResource(Res.string.attribute_friendly_name_data_recipient_location) to it
-                            },
-                            (stringResource(
-                                if (preliminaryRelyingPartyTrust != null) Res.string.trust_status_title_preliminary
-                                else Res.string.trust_status_title
-                            ) to stringResource(relyingPartyTrustState.displayVerifierText))
-                                .takeIf { reportMissing },
-                        ),
+                    RelyingPartyDetails(
+                        type = vm.type,
+                        serviceProviderLogo = vm.serviceProviderLogo,
+                        serviceProviderLocalizedName = vm.serviceProviderLocalizedName,
+                        serviceProviderLocalizedLocation = vm.serviceProviderLocalizedLocation,
+                        relyingPartyTrustState = relyingPartyTrustState,
+                        relyingPartyValidation = vm.relyingPartyValidation,
                     )
-
-                    relyingPartyValidation?.let {
-                        DataDisplaySection(
-                            title = stringResource(Res.string.label_registration_cert_request),
-                        ) {
-                            RelyingPartyValidationView(it)
-                        }
-                    }
 
                     DataDisplaySection(
                         title = stringResource(Res.string.section_heading_requested_data),
                     ) {
-                        when (presentationRequest) {
+                        when (val presentationRequest = vm.presentationRequest) {
                             is CredentialPresentationRequest.DCQLRequest -> Column(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -180,7 +118,7 @@ fun AuthenticationReceivedStartPageContent(
                                     presentationRequest,
                                 ) {
                                     value = withContext(Dispatchers.Default) {
-                                        catchingUnwrapped {
+                                        catchingUnlessCancelled {
                                             presentationRequest.dcqlQuery.credentials.associate {
                                                 it.id to it.extractConsentData()
                                             }
@@ -191,26 +129,53 @@ fun AuthenticationReceivedStartPageContent(
                                     PresentationRequestLoadingIndicator()
                                 }
                                 consentData?.mapValues { it.value.toCredentialQueryUiModel() }?.let { uiModels ->
-                                    RequestedDcqlCredentialSets(
-                                        credentialSets = presentationRequest.dcqlQuery.requestedCredentialSetQueries,
-                                        credentialUiModels = uiModels,
-                                        selectedCredentialQueryIds = credentialQueryIdsSelectedForPresentation,
+                                    RequestedCredentialSets(
+                                        credentialSets = presentationRequest.dcqlQuery
+                                            .toPresentationBuilderCredentialSets(),
+                                        credentialUiModels = uiModels.mapKeys { it.key.string },
+                                        selectedQueryKeys = vm.queryKeysSelectedForPresentation,
                                     )
                                 }
                             }
 
-                            is CredentialPresentationRequest.IsoDeviceRetrieval -> IsoDeviceRequestPreview(
-                                presentationRequest = presentationRequest,
-                                errorAction = errorAction,
-                                showZkMode = showZkMode,
-                            )
+                            is CredentialPresentationRequest.IsoDeviceRetrieval -> Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Resolved per document request, as scheme resolution may fetch type metadata: one
+                                // unresolvable document type reports its own error, and leaves out its document only
+                                val consentData by produceState<Map<String, IsoDeviceRequestConsentData>?>(
+                                    null,
+                                    presentationRequest,
+                                ) {
+                                    value = presentationRequest.deviceRequest.docRequests.withIndex()
+                                        .mapNotNull { (index, docRequest) ->
+                                            withContext(Dispatchers.Default) {
+                                                catchingUnlessCancelled { docRequest.extractConsentData() }
+                                            }.onFailure(errorAction).getOrNull()
+                                                ?.let { DocRequestId(index).toQueryKey() to it }
+                                        }.toMap()
+                                }
+                                if (consentData == null) {
+                                    PresentationRequestLoadingIndicator()
+                                }
+                                consentData?.mapValues { it.value.toCredentialQueryUiModel(vm.type.showsZkMode) }
+                                    ?.let { uiModels ->
+                                        RequestedCredentialSets(
+                                            credentialSets = presentationRequest.deviceRequest
+                                                .toPresentationBuilderCredentialSets(),
+                                            credentialUiModels = uiModels,
+                                            selectedQueryKeys = vm.queryKeysSelectedForPresentation,
+                                        )
+                                    }
+                            }
+
                             null -> PresentationRequestLoadingIndicator()
                         }
                     }
 
-                    if (additionalDataView != null) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        additionalDataView()
+                    vm.transactionData?.let {
+                        Spacer(modifier = Modifier.height(32.dp))
+                        TransactionDataView(it)
                     }
                 }
             }
@@ -219,10 +184,14 @@ fun AuthenticationReceivedStartPageContent(
 }
 
 @Composable
-private fun RequestedDcqlCredentialSets(
-    credentialSets: Collection<DCQLCredentialSetQuery>,
-    credentialUiModels: Map<DCQLCredentialQueryIdentifier, DCQLCredentialQueryUiModel>,
-    selectedCredentialQueryIds: Set<DCQLCredentialQueryIdentifier>,
+/**
+ * The sets of a request, i.e. DCQL credential sets or ISO use cases, each with its options and their queries, see
+ * [PresentationBuilderRequest]; the queries of [selectedQueryKeys] are highlighted, and the others faded, if any are.
+ */
+private fun RequestedCredentialSets(
+    credentialSets: List<PresentationBuilderCredentialSet>,
+    credentialUiModels: Map<String, CredentialQueryUiModel>,
+    selectedQueryKeys: Set<String>,
 ) {
     credentialSets.forEachIndexed { setIndex, credentialSet ->
         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
@@ -242,6 +211,9 @@ private fun RequestedDcqlCredentialSets(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.secondary,
                 )
+                credentialSet.subtitle(index = setIndex, count = credentialSets.size)?.let {
+                    Text(text = it, style = MaterialTheme.typography.titleSmall)
+                }
 
                 credentialSet.options.forEachIndexed { optionIndex, option ->
                     if (optionIndex > 0) {
@@ -266,9 +238,9 @@ private fun RequestedDcqlCredentialSets(
                                             it.attributesLocalized to it.otherAttributes
                                         },
                                         zkMode = credentialQueryUiModel.zkMode,
-                                        isSelectedForPresentation = queryIdentifier in selectedCredentialQueryIds,
-                                        isFaded = selectedCredentialQueryIds.isNotEmpty() &&
-                                                queryIdentifier !in selectedCredentialQueryIds,
+                                        isSelectedForPresentation = queryIdentifier in selectedQueryKeys,
+                                        isFaded = selectedQueryKeys.isNotEmpty() &&
+                                                queryIdentifier !in selectedQueryKeys,
                                     )
                                 }
                                 if (queryIndex < option.lastIndex) {

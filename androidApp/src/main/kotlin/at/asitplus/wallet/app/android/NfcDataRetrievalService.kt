@@ -8,10 +8,14 @@ import org.multipaz.mdoc.transport.NfcTransportMdoc
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.multipaz.nfc.CommandApdu
 
 // Based on the identity-credential sample code
@@ -19,11 +23,15 @@ import org.multipaz.nfc.CommandApdu
 class NfcDataRetrievalService: HostApduService() {
     private val responseScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default +
-                CoroutineExceptionHandler { _, e -> Napier.e("NfcDataRetrievalService: sendResponseApdu failed", e) }
+                CoroutineExceptionHandler { _, e -> Napier.e("NfcDataRetrievalService: Failed to process APDU", e) }
     )
 
+    /** The command being processed, which deactivation cancels, as Multipaz's NfcApduService does. */
+    @Volatile
+    private var currentCommandJob: Job? = null
+
     override fun processCommandApdu(commandApdu: ByteArray, extras: Bundle?): ByteArray? {
-        catchingUnwrapped { CommandApdu.decode(commandApdu) }
+        val command = catchingUnwrapped { CommandApdu.decode(commandApdu) }
             .onSuccess { command ->
                 Napier.i(
                     "NfcDataRetrievalService: APDU cla=${command.cla}, ins=${command.ins}, " +
@@ -33,25 +41,23 @@ class NfcDataRetrievalService: HostApduService() {
             .onFailure {
                 Napier.w("NfcDataRetrievalService: Could not decode APDU of ${commandApdu.size} bytes", it)
             }
-        try {
-            NfcTransportMdoc.processCommandApdu(
-                commandApdu = commandApdu,
-                sendResponse = { responseApdu ->
-                    Napier.i("NfcDataRetrievalService: Sending response APDU bytes=${responseApdu.size}")
-                    responseScope.launch {
-                        sendResponseApdu(responseApdu)
-                    }
-                }
-            )
-        } catch (e: Throwable) {
-            Napier.e("NfcDataRetrievalService: Failed to process APDU", e)
+            .getOrNull() ?: return null
+        currentCommandJob = responseScope.launch {
+            val responseApdu = NfcTransportMdoc.processCommandApdu(command).encode()
+            Napier.i("NfcDataRetrievalService: Sending response APDU bytes=${responseApdu.size}")
+            sendResponseApdu(responseApdu)
         }
         return null
     }
 
     override fun onDeactivated(reason: Int) {
         Napier.i( "NfcDataRetrievalService: Deactivation event received because of $reason")
-        NfcTransportMdoc.onDeactivated()
+        currentCommandJob?.cancel()
+        currentCommandJob = null
+        // Starts right away and is not cancelled, as onDestroy may cancel the scope right after deactivation
+        responseScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable + Dispatchers.Default) { NfcTransportMdoc.onDeactivated() }
+        }
         NfcTransferState.holderNfcDataTransferActive.value = false
         NfcTransferState.nfcDataTransferActive.value = false
     }

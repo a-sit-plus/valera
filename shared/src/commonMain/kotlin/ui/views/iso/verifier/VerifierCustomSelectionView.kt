@@ -27,9 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.valera.resources.Res
 import at.asitplus.valera.resources.heading_label_select_custom_data_retrieval_screen
 import at.asitplus.valera.resources.section_heading_select_document_type
@@ -39,7 +38,7 @@ import data.credentials.SelectableCredentialSchemes
 import data.credentials.mandatoryClaimPaths
 import data.credentials.metadataLabel
 import data.credentials.toIsoElementIdentifier
-import data.credentials.toNormalizedJsonPathOrNull
+import data.credentials.toNamesPathOrNull
 import org.jetbrains.compose.resources.stringResource
 import ui.composables.Logo
 import ui.composables.ScreenHeading
@@ -142,10 +141,8 @@ fun VerifierCustomSelectionView(
                         }
                     claimEntries.forEach { (claim, element) ->
                         MultipleChoiceButton(
-                            claim.toNormalizedJsonPathOrNull()?.let { path -> selectedScheme.metadataLabel(path) }
-                                ?: selectedScheme.metadataLabel(
-                                    NormalizedJsonPath(NormalizedJsonPathSegment.NameSegment(element))
-                                )
+                            claim.toNamesPathOrNull()?.let { path -> selectedScheme.metadataLabel(path) }
+                                ?: selectedScheme.metadataLabel(DCQLClaimsPathPointer(element))
                                 ?: element,
                             selectedEntries.contains(claim),
                             selectedEntries.contains(claim),

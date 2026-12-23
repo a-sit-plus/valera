@@ -56,9 +56,9 @@ kotlin {
             instrumentationRunnerArguments["timeout_msec"] = "2400000"
             managedDevices {
                 localDevices {
-                    create("pixel2api35") {
+                    create("pixel2api37") {
                         device = "Pixel 2"
-                        apiLevel = 35
+                        sdkVersion = 37
                         systemImageSource = "aosp-atd"
                     }
                 }
@@ -109,6 +109,7 @@ kotlin {
             implementation(libs.multipaz.compose)
             implementation(libs.multipaz.doctypes)
             implementation(libs.navigation.compose)
+            implementation(libs.lifecycle.runtime.compose)
             implementation(libs.semver)
             implementation(libs.qrose)
 
@@ -142,11 +143,21 @@ kotlin {
             implementation(libs.androidx.credentials.registry.provider)
             implementation(libs.androidx.registry.provider.play.services)
             implementation(libs.androidx.browser)
+            implementation(libs.app.update)
+        }
+
+        // The Kotlin Gradle plugin infers which JVM variant of kotlin-test provides `kotlin.test.Test` from the test
+        // tasks, which with the AGP 9.5 Android KMP library plugin depends on which tasks a build configures: building
+        // a test compilation alongside other tasks left out kotlin-test-junit, so `kotlin.test.Test` was unresolved.
+        getByName("androidHostTest").dependencies {
+            implementation(kotlin("test-junit"))
         }
 
         getByName("androidDeviceTest").dependencies {
+            implementation(kotlin("test-junit"))
             implementation("androidx.compose.ui:ui-test-junit4")
             implementation("androidx.compose.ui:ui-test-manifest")
+            implementation(libs.androidx.test.espresso.core)
         }
 
         // Guarded like the target declarations above: the `iosMain` accessor creates the source set
@@ -235,4 +246,13 @@ tasks.withType<KotlinNativeSimulatorTest>().configureEach {
     }
 
     finalizedBy(shutdownIosSimulator)
+}
+
+/*
+* vck-longfellow uses JNA as an .aar on Android (via multipaz-longfellow); Kotest's engine pulls in JVM-only
+* mordant and kotlinx-coroutines-debug, which bring the plain JNA .jar and cause duplicate classes in device tests.
+*/
+configurations.matching { it.name.contains("AndroidDeviceTest", ignoreCase = true) }.configureEach {
+    exclude(group = "com.github.ajalt.mordant")
+    exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-coroutines-debug")
 }

@@ -4,9 +4,7 @@ import androidx.compose.runtime.Composable
 import at.asitplus.catchingUnwrapped
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequest
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment.IndexSegment
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment.NameSegment
+import at.asitplus.iso.ElementReference
 import at.asitplus.openid.CredentialFormatEnum
 import at.asitplus.openid.OpenId4VciClaimsPathPointer
 import at.asitplus.openid.OpenId4VciClaimsPathPointerSegmentIndex
@@ -47,8 +45,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jetbrains.compose.resources.stringResource
-import ui.presentation.DCQLCredentialQueryUiModel
-import ui.presentation.DCQLCredentialQueryUiModelAttributeLabels
+import ui.presentation.CredentialQueryUiModel
+import ui.presentation.CredentialQueryUiModelAttributeLabels
 
 /** How a verifier asks for an ISO mdoc: as a plain mdoc, or as a zero-knowledge proof with or without plain fallback. */
 enum class ZkMode {
@@ -74,25 +72,44 @@ private fun zkModeOf(hasZkSystems: Boolean, zkRequired: Boolean): ZkMode = when 
     else -> ZkMode.ZK_WITH_PLAIN_FALLBACK
 }
 
+/** What a query of a presentation request asks for, as the presentation pages show it. */
+sealed interface QueryConsentData
+
 data class DcqlConsentData(
     val representation: CredentialRepresentation,
     val scheme: CredentialScheme,
     val claimReferences: Collection<SingleClaimReference?>?,
     val zkMode: ZkMode = ZkMode.UNKNOWN,
-)
+) : QueryConsentData
 
 data class IsoDeviceRequestConsentData(
     val scheme: CredentialScheme,
-    val attributes: List<NormalizedJsonPath>,
+    val attributes: List<DCQLClaimsPathPointer>,
     /**
      * The elements the verifier declared it intends to keep beyond the transaction (ISO/IEC 18013-5
-     * `IntentToRetain`), so consent can say so rather than implying a one-off read. Held as normalized path
-     * strings because [NormalizedJsonPath] has no value equality; use [intendsToRetain] to query it.
+     * `IntentToRetain`), so consent can say so rather than implying a one-off read.
      */
-    val retainedAttributePaths: Set<String>,
+    val retainedAttributes: Set<DCQLClaimsPathPointer>,
     val zkMode: ZkMode = ZkMode.UNKNOWN,
-) {
-    fun intendsToRetain(path: NormalizedJsonPath) = path.toString() in retainedAttributePaths
+    /**
+     * The alternative element sets of requested elements (ISO/IEC DIS 18013-5:2026, 10.2.4): the mdoc may disclose
+     * all elements of one of them instead of the requested element, e.g. `birth_date` instead of `age_over_18`.
+     */
+    val alternatives: Map<DCQLClaimsPathPointer, List<List<DCQLClaimsPathPointer>>> = emptyMap(),
+) : QueryConsentData {
+    fun intendsToRetain(path: DCQLClaimsPathPointer) = path in retainedAttributes
+
+    /**
+     * Whether the relying party is registered to request each of [attributes], by [validity], i.e. the validity of
+     * the requested element; its alternative element sets are offered by the request, not requested by name. An
+     * element [validity] does not name is not in the result.
+     */
+    fun registeredAttributes(validity: RequestCredentialAttributesValidity): Map<DCQLClaimsPathPointer, Boolean> =
+        attributes.mapNotNull { path ->
+            validity.firstOrNull { (reference, _) ->
+                reference is MdocClaimReference && DCQLClaimsPathPointer(reference.namespace, reference.claimName) == path
+            }?.let { (_, allowed) -> path to allowed }
+        }.toMap()
 }
 
 /** How the verifier asks for this document: as a plain mdoc, or as a zero-knowledge proof. */
@@ -104,16 +121,25 @@ suspend fun DocRequest.extractConsentData(): IsoDeviceRequestConsentData {
     val request = itemsRequest.value
     val elements = request.namespaces.flatMap { (namespace, elements) ->
         elements.entries.map { element ->
-            (NormalizedJsonPath() + namespace + element.dataElementIdentifier) to element.intentToRetain
+            DCQLClaimsPathPointer(namespace, element.dataElementIdentifier) to element.intentToRetain
         }
     }
     return IsoDeviceRequestConsentData(
         scheme = resolveConsentScheme(ISO_MDOC, listOf(request.docType)),
         attributes = elements.map { it.first },
-        retainedAttributePaths = elements.filter { it.second }.mapTo(mutableSetOf()) { it.first.toString() },
+        retainedAttributes = elements.filter { it.second }.mapTo(mutableSetOf()) { it.first },
         zkMode = zkMode(),
+        // the alternative element sets of all entries of a requested element, in their order, as VC-K matches them
+        alternatives = request.requestInfo?.alternativeDataElements.orEmpty().groupBy(
+            keySelector = { it.requestedElement.toClaimsPath() },
+            valueTransform = { alternative ->
+                alternative.alternativeElementSets.map { set -> set.map { it.toClaimsPath() } }
+            },
+        ).mapValues { (_, sets) -> sets.flatten() },
     )
 }
+
+private fun ElementReference.toClaimsPath() = DCQLClaimsPathPointer(namespace, dataElementIdentifier)
 
 /** Resolves every ISO document request independently and preserves request, namespace, and element order. */
 suspend fun DeviceRequest.extractConsentData(): List<IsoDeviceRequestConsentData> =
@@ -164,7 +190,7 @@ suspend fun DCQLCredentialQuery.extractConsentData(): DcqlConsentData {
     // assuming all claims path pointers are single claim references
     val singleReferenceClaimsQueries = this.claims?.associateWith {
         when (it) {
-            is DCQLJsonClaimsQuery -> JsonClaimReference(it.path.toNormalizedJsonPathUntilWildcard())
+            is DCQLJsonClaimsQuery -> JsonClaimReference(it.path)
 
             is DCQLIsoMdocClaimsQuery -> MdocClaimReference(namespace = it.namespace, claimName = it.claimName)
 
@@ -275,25 +301,17 @@ private fun JsonObjectBuilder.addSdJwtDummyMetadata() {
     put("status", buildJsonObject { })
 }
 
-// Only NameSegments carry a member name; IndexSegments (e.g. [0] in array paths) are skipped.
-fun NormalizedJsonPath.memberName(id: Int) =
-    this.filterIsInstance<NameSegment>().map { it.memberName }.getOrNull(id)
-
-// Removes NameSegments whose name matches [name]; IndexSegments are passed through unchanged.
-fun NormalizedJsonPath.minus(name: String) =
-    NormalizedJsonPath(this.filter { it !is NameSegment || it.memberName != name })
-
 @Composable
 fun DcqlConsentData.toCredentialQueryUiModel(
     allowedAttributes: RequestCredentialAttributesValidity? = null
-): DCQLCredentialQueryUiModel {
+): CredentialQueryUiModel {
     val (representation, scheme, attributePaths) = this
-    return DCQLCredentialQueryUiModel(
+    return CredentialQueryUiModel(
         zkMode = zkMode,
         credentialRepresentationLocalized = representation.uiLabel(),
         credentialSchemeLocalized = scheme.uiLabel(),
         requestedAttributesLocalized = attributePaths?.let { claimReferences ->
-            DCQLCredentialQueryUiModelAttributeLabels(
+            CredentialQueryUiModelAttributeLabels(
                 otherAttributes = claimReferences.count { it == null },
                 attributesLocalized = claimReferences.filterNotNull().map { path ->
                     catchingUnwrapped {
@@ -317,28 +335,9 @@ fun DcqlConsentData.toCredentialQueryUiModel(
 // Last-resort label when no metadata localization exists: render the claim path itself,
 // not the value-class wrapper (toString() would print "JsonClaimReference(path=DCQLClaimsPathPointer([family_name]))").
 fun SingleClaimReference.displayPath(): String = when (this) {
-    is JsonClaimReference -> path.toNormalizedJsonPathUntilWildcard()
-        .toShorthandNameSegmentNotationWherePossible().removePrefix("$.")
-    is MdocClaimReference -> NormalizedJsonPath(
-        NameSegment(namespace),
-        NameSegment(claimName)
-    ).toShorthandNameSegmentNotationWherePossible().removePrefix("$.")
+    is JsonClaimReference -> (path.untilWildcard() ?: path).toDisplayString()
+    is MdocClaimReference -> DCQLClaimsPathPointer(namespace, claimName).toDisplayString()
 }
-
-/**
- * The concrete part of this claims path pointer, up to its first array wildcard, e.g. `$['nationalities']` for
- * `["nationalities", null]`, as a [NormalizedJsonPath] can not select all elements of an array.
- */
-fun DCQLClaimsPathPointer.toNormalizedJsonPathUntilWildcard(): NormalizedJsonPath =
-    NormalizedJsonPath(map {
-        when (it) {
-            is DCQLClaimsPathPointerSegment.IndexSegment -> IndexSegment(it.index)
-            is DCQLClaimsPathPointerSegment.NameSegment -> NameSegment(it.name)
-            DCQLClaimsPathPointerSegment.NullSegment -> null
-        }
-    }.takeWhile {
-        it != null
-    }.filterNotNull())
 
 fun ConstantIndex.CredentialRepresentation.getMetadataLocalization(
     claimReference: SingleClaimReference

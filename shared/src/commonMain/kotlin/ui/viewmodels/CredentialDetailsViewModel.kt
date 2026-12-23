@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import at.asitplus.catchingUnwrapped
 import at.asitplus.wallet.app.common.WalletMain
 import at.asitplus.wallet.app.common.decodeImage
-import at.asitplus.wallet.app.common.validation.CheckState
 import at.asitplus.wallet.app.common.validation.ValidationOutcomeUi
 import at.asitplus.wallet.app.common.validation.toUi
 import data.storage.StoreEntryId
@@ -21,7 +20,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import ui.composables.TrustState
 import ui.models.CredentialFreshnessSummaryUiModel
 import ui.models.toFallbackResolvedCredential
 import ui.models.toResolvedCredential
@@ -64,16 +62,6 @@ class CredentialDetailsViewModel(
             initialValue = null
         )
 
-    /** Trust in the issuer, as in the report of the credential, see [validation]. */
-    val trustState: StateFlow<TrustState> = validation
-        .map { it?.issuerTrustState ?: TrustState.EVALUATING }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = TrustState.EVALUATING
-        )
-
-
     /** The freshness of this credential by its ID, as in [validation], to show it as the credential list does. */
     val credentialTimelinessesStates: StateFlow<Map<StoreEntryId, CredentialFreshnessSummaryUiModel>> = validation
         .map { validation -> validation?.freshness?.let { mapOf(storeEntryId to it) }.orEmpty() }
@@ -89,14 +77,7 @@ class CredentialDetailsViewModel(
     data class StoredCredentialValidation(
         val outcome: ValidationOutcomeUi?,
         val freshness: CredentialFreshnessSummaryUiModel? = null,
-    ) {
-        val issuerTrustState: TrustState
-            get() = when (outcome?.root?.checks?.firstOrNull { it.name == "issuerTrust" }?.state) {
-                CheckState.PASSED -> TrustState.TRUSTED
-                CheckState.FAILED -> TrustState.UNTRUSTED
-                else -> TrustState.UNKNOWN
-            }
-    }
+    )
 
     fun deleteStoreEntry() {
         walletMain.scope.launch(Dispatchers.IO) {

@@ -1,22 +1,33 @@
 package at.asitplus.wallet.app.common.validation
 
+import at.asitplus.wallet.app.common.keys.HolderKeyCleanup
+import at.asitplus.wallet.app.common.keys.HolderKeyManager
+import at.asitplus.wallet.app.common.keys.holderKeyThumbprint
 import at.asitplus.wallet.lib.agent.PreparedCredentialStorage
 import at.asitplus.wallet.lib.data.CredentialScheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * Issued credentials that have been rejected under [ValidationPolicies.issuance] for reasons the user may tolerate,
  * e.g. an untrusted issuer or claims the issuer left out, which are kept in memory, never persisted, until the user
  * decides to store or discard them. Session-scoped, so that they do not outlive the session they have been issued in.
- * The credentials of an issuance are reviewed only once each of them has been validated, so that one failing its
- * integrity leaves none of the others in a later review, and replace those of an earlier review the user left
- * without deciding.
+ * Each entry expires when its holder key's one-hour cleanup grace period ends.
  */
-class PendingCredentialReview {
+class PendingCredentialReview(
+    private val holderKeyManager: HolderKeyManager,
+    private val sessionScope: CoroutineScope,
+    private val clock: Clock = Clock.System,
+    private val gracePeriod: kotlin.time.Duration = HolderKeyCleanup.DEFAULT_GRACE_PERIOD,
+) {
     /**
      * A [prepared] credential with its validation and renewal info, to store it after the user's consent, the [scheme]
      * the wallet requested it as, and the [outcome] of its validation to show.
@@ -25,18 +36,78 @@ class PendingCredentialReview {
         val prepared: PreparedCredentialStorage,
         val scheme: CredentialScheme,
         val outcome: ValidationOutcomeUi,
+        /** End of the holder key's cleanup grace period; set when this entry is added to the review. */
+        val expiresAt: Instant? = null,
     )
 
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
+    private var expiryJob: Job? = null
 
-    /** Replaces every entry with [entries], i.e. the credentials of the latest issuance to review. */
-    fun replace(entries: List<Entry>) {
-        _entries.value = entries.toList()
+    /**
+     * Replaces every entry with [entries], setting expiry from each holder key's creation time. An [Entry] is created
+     * without [Entry.expiresAt], as it depends on the clock and the key's creation time, so each is copied here with it
+     * set; entries that have already expired are dropped.
+     */
+    suspend fun replace(entries: List<Entry>) {
+        val now = clock.now()
+        val scheduled = entries.map { entry ->
+            val thumbprint = entry.prepared.holderKey?.holderKeyThumbprint
+            val keyCreatedAt = thumbprint?.let { holderKeyManager.createdAt(it) }
+            entry.copy(expiresAt = when {
+                thumbprint == null -> now + gracePeriod
+                keyCreatedAt == null -> now
+                else -> keyCreatedAt + gracePeriod
+            })
+        }.filter { it.expiresAt!! > now }
+        _entries.value = scheduled
+        scheduleExpiry()
     }
 
-    /** Removes and returns every entry, e.g. to store them once the user decided to. */
-    fun take(): List<Entry> = _entries.getAndUpdate { emptyList() }
+    /** Stores each unexpired entry with [store], then removes it. If [store] fails, it stays under review. */
+    suspend fun keep(store: suspend (Entry) -> Unit): Int {
+        expire()
+        val entries = _entries.value
+        var stored = 0
+        entries.forEach { entry ->
+            expire()
+            if (entry !in _entries.value) return@forEach
+            store(entry)
+            _entries.update { current -> current - entry }
+            stored++
+            scheduleExpiry()
+        }
+        return stored
+    }
 
-    fun clear() = _entries.update { emptyList() }
+    /** Discards all unexpired entries. */
+    suspend fun discard() {
+        expire()
+        _entries.value = emptyList()
+        scheduleExpiry()
+    }
+
+    /** Removes entries whose key's cleanup grace period has ended. */
+    suspend fun expire() {
+        val now = clock.now()
+        _entries.update { current -> current.filter { it.expiresAt?.let { expiry -> expiry > now } == true } }
+        scheduleExpiry()
+    }
+
+    /** Drops all entries when the session closes. */
+    fun clear() {
+        expiryJob?.cancel()
+        expiryJob = null
+        _entries.value = emptyList()
+    }
+
+    private fun scheduleExpiry() {
+        expiryJob?.cancel()
+        val nextExpiry = _entries.value.mapNotNull { it.expiresAt }.minOrNull() ?: return
+        expiryJob = sessionScope.launch {
+            val remaining = (nextExpiry - clock.now()).inWholeMilliseconds.coerceAtLeast(0)
+            delay(remaining)
+            expire()
+        }
+    }
 }

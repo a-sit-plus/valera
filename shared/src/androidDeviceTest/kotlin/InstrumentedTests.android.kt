@@ -5,7 +5,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import at.asitplus.wallet.app.common.PlatformAdapter
 import at.asitplus.wallet.app.common.IntentState
 import de.infix.testBalloon.framework.core.testSuite

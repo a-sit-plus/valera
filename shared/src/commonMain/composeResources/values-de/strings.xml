@@ -16,8 +16,12 @@
     <string name="snackbar_clear_log_successfully">Log erfolgreich gelöscht</string>
     <string name="snackbar_update_hint">App ist nicht aktuell. Bitte auf %1$s aktualisieren.</string>
     <string name="snackbar_update_action">Öffnen</string>
+    <string name="snackbar_store_update_hint">Ein Update der App ist verfügbar.</string>
+    <string name="snackbar_store_update_action">Aktualisieren</string>
     <string name="snackbar_sign_successful">Signatur erfolgreich</string>
     <string name="snackbar_digital_credentials_store_failed">Die Digital Credentials API Unterstützung konnte nicht aktiviert werden.</string>
+    <string name="snackbar_dc_api_permission_denied">Der Zugriff auf die Digital Credentials API wurde verweigert.</string>
+    <string name="snackbar_dc_api_permission_denied_action">Details</string>
     <string name="snackbar_nfc_tag_lost_retrying">NFC-Verbindung verloren. Bitte das andere Gerät erneut nahe halten.</string>
     <string name="snackbar_local_presentment_busy">Eine Präsentation läuft bereits.</string>
     <string name="snackbar_local_presentment_cancel_action">Abbrechen</string>
@@ -60,8 +64,6 @@
     <string name="button_label_sign">Signieren</string>
     <string name="button_label_back">Zurück</string>
     <string name="button_label_attestation_config">Attestierungs-Konfiguration</string>
-    <string name="attribute_friendly_name_data_recipient_name">Name</string>
-    <string name="attribute_friendly_name_data_recipient_location">Ort</string>
 
     <string name="credential_representation_format_label_plain_jwt">Plain JWT</string>
     <string name="credential_representation_format_label_sd_jwt">SD-JWT</string>
@@ -139,9 +141,13 @@
     <string name="text_label_optional">Optional</string>
     <string name="text_label_all_claims_requested">Alle Attribute</string>
     <string name="text_label_intent_to_retain">wird gespeichert</string>
+    <string name="text_label_alternative_or">oder</string>
+    <string name="text_label_alternative_and">und</string>
     <string name="zk_mode_badge_plain">Klassisch</string>
     <string name="zk_mode_badge_zk_with_plain_fallback">ZK versuchen</string>
     <string name="zk_mode_badge_zk_required">ZK erzwingen</string>
+    <string name="zk_mode_banner_zk_with_plain_fallback">Zero-Knowledge-Beweis, falls möglich</string>
+    <string name="zk_mode_banner_zk_required">Mit Zero-Knowledge-Beweis</string>
     <string name="text_label_powered_by">POWERED BY</string>
     <string name="text_label_certificate">Zertifikat</string>
     <string name="text_label_vda">VDA</string>
@@ -157,7 +163,6 @@
     <string name="heading_label_authenticate_at_device_title">Anmelden</string>
     <string name="heading_label_authenticate_at_device_subtitle">an Service Provider</string>
     <string name="heading_label_show_data">Daten Vorzeigen</string>
-    <string name="heading_label_show_data_third_party">Daten vorzeigen an dritte Bürger</string>
     <string name="heading_label_authentication_success">Angemeldet</string>
     <string name="heading_label_credential_added_screen">Ausweis hinzugefügt</string>
     <string name="heading_label_credentials_added_screen">Nachweise hinzugefügt</string>
@@ -173,7 +178,6 @@
     <string name="heading_label_load_data_screen">Daten laden</string>
     <string name="heading_label_add_credential_screen">Daten laden</string>
     <string name="heading_label_refresh_data_screen">Daten laden</string>
-    <string name="heading_label_authenticate_at_device_screen">Anmelden\nan Service Provider</string>
     <string name="heading_label_sign_document">Dokument signieren</string>
     <string name="heading_label_check_scan_qr_code">QR-Code Scannen</string>
     <string name="heading_label_scan_qr_code">QR-Code scannen</string>
@@ -186,6 +190,8 @@
     <string name="heading_label_device_engagement">Verbindungsaufbau</string>
     <string name="heading_label_capabilities">Gerätefunktionen</string>
     <string name="heading_label_attestation">Attestierung</string>
+    <string name="heading_label_presentation_request">Datenanfrage</string>
+    <string name="heading_label_presentation_review">Prüfen und senden</string>
     <string name="heading_label_select_data">Daten wählen</string>
 
     <string name="biometric_authentication_prompt_title">Zum Fortfahren authentifizieren</string>
@@ -218,8 +224,6 @@
     <string name="error_biometric_status_unknown">Biometrie Status unbekannt.</string>
     <string name="error_biometric_error_none_enrolled">Keine Biometrie wurde konfiguriert.</string>
     <string name="error_biometric_error_unknown">Biometrie funktioniert aus unbekannten Gründen nicht.</string>
-    <string name="error_invalid_dcql_query">Ungültige DCQL Abfrage.</string>
-    <string name="error_complex_dcql_query">DCQL Abfrage ist zu komplex.</string>
     <string name="error_unsatisfiable_dcql_query">Anfrage kann nicht erfüllt werden.</string>
     <string name="error_qr_code_scanning_missing_request_uri">Fehlender Parameter `request_uri`</string>
     <string name="error_qr_code_scanning_missing_client_metadata">Fehlender Parameter `metadata_uri`</string>
@@ -281,6 +285,7 @@
     <string name="text_label_credential_request_and">UND</string>
     <string name="text_label_credential_request_or">ODER</string>
     <string name="text_label_selected_for_presentation">Zur Vorlage ausgewählt</string>
+    <string name="text_label_recipient_unverified">Nicht geprüft</string>
     <string name="section_heading_data_recipient">Empfänger</string>
     <string name="section_heading_other_data_category_title">Sonstige</string>
     <string name="section_heading_other_data_category_icon_text">S</string>
@@ -402,6 +407,10 @@
     <string name="text_label_mandatory_attributes">Notwendige Attribute</string>
     <string name="text_label_mandatory_dataset">Notwendiges Datenset</string>
     <string name="text_label_optional_dataset">Optionales Datenset</string>
+    <string name="text_label_use_case_purpose_identity_verification">Identitätsprüfung</string>
+    <string name="text_label_use_case_purpose_driving_privilege_verification">Prüfung der Fahrberechtigung</string>
+    <string name="text_label_use_case_purpose_age_verification">Altersprüfung</string>
+    <string name="text_label_use_case_position">Anwendungsfall %1$d von %2$d</string>
     <string name="text_label_requests">Anfragen</string>
     <string name="info_text_no_requests">Keine Anfragen</string>
     <string name="error_mdl_driving_privilege_category_expired">Der Führerschein der Kategorie %1$s ist abgelaufen</string>
@@ -415,6 +424,7 @@
 
     <string name="capabilities_heading_internet">Internet</string>
     <string name="capabilities_heading_camera">Kamera</string>
+    <string name="capabilities_heading_dc_api">Digital Credentials API</string>
 
     <string name="info_text_capabilities_no_internet">Bitte prüfen Sie Ihre Internetverbindung und aktivieren Sie in den Systemeinstellungen gegebenenfalls mobile Daten oder deaktivieren Sie den Flugmodus.</string>
     <string name="info_text_capabilities_no_device_lock_set">Auf diesem Gerät ist keine Displaysperre aktiviert. Passen Sie die Geräteeinstellungen an.</string>
@@ -425,6 +435,7 @@
     <string name="info_text_capabilities_missing_capabilities">Ihr Gerät unterstützt zur Zeit nicht alle Funktionen.</string>
     <string name="info_text_capabilities_continue">Passen Sie die Einstellungen an um fortzufahren.</string>
     <string name="info_text_capabilities_no_camera">Der Zugriff auf die Kamera wurde verweigert. Bitte passen Sie die Einstellungen an.</string>
+    <string name="info_text_capabilities_no_dc_api">Der Zugriff auf die Digital Credentials API wurde verweigert, daher können Ihre Credentials über diese Schnittstelle nicht angeboten werden. Bitte erlauben Sie die Berechtigung in den Einstellungen.</string>
     <string name="button_label_capabilities_settings">Geräteeinstellungen</string>
     <string name="additional_text_other_untranslated_claims">weitere Attribute</string>
 
@@ -447,6 +458,9 @@
     <string name="success_refreshed">Aktualisiert</string>
     <string name="success_reissued">Neu ausgestellt</string>
     <string name="error_reissue_failed">Neuausstellung fehlgeschlagen</string>
+    <string name="error_browser_provisioning_in_progress">Schließen Sie zuerst die Ausstellung im Browser ab.</string>
+    <string name="action_start_new_browser_login">Neue Anmeldung starten</string>
+    <string name="error_browser_provisioning_login_changed">Die vorherige Anmeldung wartet nicht mehr im Browser. Versuchen Sie es erneut.</string>
     <string name="error_refresh_failed">Aktualisierung fehlgeschlagen</string>
 
     <string name="heading_label_nfc_transfer">Datenübertragung</string>
@@ -468,8 +482,6 @@
     <string name="text_label_attestation_user_authentication">Authentifizierung</string>
 
     <!-- Trust Evaluation -->
-    <string name="trust_status_trusted">Vertrauenswürdiger Aussteller</string>
-    <string name="trust_status_untrusted">Nicht vertrauenswürdiger Aussteller</string>
     <string name="trust_status_unknown">Vertrauensstatus unbekannt</string>
     <string name="trust_status_evaluating">Vertrauensstatus wird geprüft…</string>
     <string name="trust_status_trusted_verifier">Vertrauenswürdiger Service Provider</string>
@@ -477,11 +489,6 @@
     <string name="trust_status_title">Vertrauensstatus</string>
     <string name="trust_status_title_preliminary">Vertrauensstatus (vorläufig)</string>
 
-    <string name="section_heading_issuer_trust">Aussteller-Vertrauensdetails</string>
-    <string name="section_heading_issuer_trust_icon_text">ITD</string>
-    <string name="text_label_issued_by">Aussteller</string>
-    <string name="text_label_trust_status">Status</string>
-    <string name="text_label_thumbprint">Fingerabdruck</string>
     <string name="text_label_trust_list_stage_acceptance">Abnahme</string>
     <string name="text_label_trust_list_stage_development">Entwicklung</string>
     <string name="text_label_trust_list_stage_production">Produktion</string>
@@ -504,6 +511,7 @@
     <string name="validation_summary_passed">Alle Prüfungen bestanden</string>
     <string name="validation_summary_warning">Nicht alle Prüfungen bestanden</string>
     <string name="validation_summary_failed">Prüfung fehlgeschlagen</string>
+    <string name="validation_summary_evaluating">Nachweis wird geprüft…</string>
     <string name="validation_details">Details der Prüfung</string>
     <string name="validation_headline">%1$s: %2$s</string>
     <string name="validation_artifact_credential">Nachweis</string>

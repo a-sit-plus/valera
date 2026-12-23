@@ -22,8 +22,7 @@ fun communicationsModule() = module {
             ProvisioningService(
                 intentService = get(),
                 dataStoreService = get(),
-                keyMaterial = get(),
-                keystoreService = get(),
+                holderKeyManager = get(),
                 holderAgent = get(ISSUANCE),
                 subjectCredentialStore = get(),
                 config = get(),
@@ -38,6 +37,11 @@ fun communicationsModule() = module {
         scopedOf(::SigningService)
         scopedOf(::DCAPIExportService)
         scopedOf(::AttestationService)
-        scopedOf(::PendingCredentialReview) onClose { it?.clear() }
+        scoped {
+            PendingCredentialReview(
+                holderKeyManager = get(),
+                sessionScope = get(),
+            )
+        } onClose { it?.clear() }
     }
 }

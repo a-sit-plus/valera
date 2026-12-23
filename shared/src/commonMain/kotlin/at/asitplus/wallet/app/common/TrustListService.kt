@@ -57,7 +57,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import ui.composables.TrustState
-import ui.models.ResolvedCredential
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -135,23 +134,6 @@ class TrustListService(
     }
 
 
-    fun observeTrustStateForEntry(
-        storeEntryFlow: Flow<ResolvedCredential?>
-    ): Flow<TrustState> = combineWithFreshTrustStore(storeEntryFlow) { credential, freshTrustLists ->
-        val entry = credential.entry
-        val issuer = entry.issuer
-            ?: return@combineWithFreshTrustStore TrustState.UNKNOWN
-
-        val schemeIdentifier = entry.schemeIdentifier
-        if (schemeIdentifier.isBlank()) {
-            return@combineWithFreshTrustStore TrustState.UNKNOWN
-        }
-        val profile = LoteProfile.fromSchemeIdentifier(schemeIdentifier)
-            ?: return@combineWithFreshTrustStore TrustState.UNKNOWN
-        evaluateCertificate(issuer, freshTrustLists, profile)
-    }
-
-
     /**
      * Evaluates if a given issuer is trusted based on the internal root cert and LoTEs.
      *
@@ -198,8 +180,7 @@ class TrustListService(
     }
 
     /**
-     * Flow variant, analogous to [observeTrustStateForEntry], for reactively evaluating a
-     * relying party's trust state as fresh trust lists come in.
+     * Reactively evaluates a relying party's trust state as fresh trust lists come in.
      */
     fun observeTrustStateForRelyingParty(
         requestFlow: Flow<RequestParametersFrom<*>?>

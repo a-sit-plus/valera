@@ -1,13 +1,15 @@
 package at.asitplus.wallet.app.common
 
+import at.asitplus.iso.AlternativeDataElementsSet
 import at.asitplus.iso.DeviceRequest
 import at.asitplus.iso.DocRequest
+import at.asitplus.iso.DocRequestInfo
+import at.asitplus.iso.ElementReference
 import at.asitplus.iso.ItemsRequest
 import at.asitplus.iso.ItemsRequestList
 import at.asitplus.iso.SingleItemsRequest
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment.NameSegment
 import at.asitplus.openid.dcql.DCQLClaimsPathPointer
+import at.asitplus.openid.dcql.DCQLClaimsPathPointerSegment.NameSegment
 import at.asitplus.openid.dcql.DCQLClaimsQueryList
 import at.asitplus.openid.dcql.DCQLCredentialQueryIdentifier
 import at.asitplus.openid.dcql.DCQLJsonClaimsQuery
@@ -17,10 +19,12 @@ import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.indispensable.cosef.io.ByteStringWrapper
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.getLocalization
 import at.asitplus.wallet.lib.LibraryInitializer
+import at.asitplus.wallet.lib.data.ConstantIndex
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.ISO_MDOC
 import at.asitplus.wallet.lib.data.ConstantIndex.CredentialRepresentation.SD_JWT
 import at.asitplus.wallet.lib.data.CredentialMetadataRegistry
+import at.asitplus.wallet.lib.data.MdocClaimReference
 import at.asitplus.wallet.lib.data.ResolvedCredentialMetadata
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDefinition
 import at.asitplus.wallet.sdjwt.SdJwtTypeMetadataDocument
@@ -57,8 +61,8 @@ class ConsentDataResolutionTest {
 
         assertEquals(TEST_LABEL, consentData.scheme.getLocalization(consentData.attributes.single()))
         assertEquals(
-            NormalizedJsonPath(NameSegment(TEST_NAMESPACE), NameSegment("family_name")).toString(),
-            consentData.attributes.single().toString(),
+            DCQLClaimsPathPointer(TEST_NAMESPACE, "family_name"),
+            consentData.attributes.single(),
         )
     }
 
@@ -181,13 +185,139 @@ class ConsentDataResolutionTest {
         val (familyName, givenName) = consentData.attributes
         assertEquals(
             listOf("family_name", "given_name"),
-            consentData.attributes.map { (it.last() as NameSegment).memberName },
+            consentData.attributes.map { (it.last() as NameSegment).name },
         )
         assertTrue(consentData.intendsToRetain(familyName))
         assertFalse(consentData.intendsToRetain(givenName))
-        // the request is resolved into fresh path instances, and NormalizedJsonPath has no value equality
-        assertTrue(
-            consentData.intendsToRetain(NormalizedJsonPath(NameSegment(TEST_NAMESPACE), NameSegment("family_name")))
+        // the request is resolved into fresh path instances, which are compared by value
+        assertTrue(consentData.intendsToRetain(DCQLClaimsPathPointer(TEST_NAMESPACE, "family_name")))
+    }
+
+    /** A data element may be disclosed as one of its alternative element sets (ISO/IEC DIS 18013-5:2026, 10.2.4). */
+    @Test
+    fun reportsAlternativeElementSetsPerDataElement() = runTest {
+        registerTestMetadata()
+        val ageOver18 = ElementReference(TEST_NAMESPACE, "age_over_18")
+        val docRequest = DocRequest(
+            itemsRequest = ByteStringWrapper(
+                ItemsRequest(
+                    docType = TEST_DOCTYPE,
+                    namespaces = mapOf(
+                        TEST_NAMESPACE to ItemsRequestList(listOf(SingleItemsRequest("age_over_18", false)))
+                    ),
+                    requestInfo = DocRequestInfo(
+                        alternativeDataElements = listOf(
+                            AlternativeDataElementsSet(
+                                requestedElement = ageOver18,
+                                alternativeElementSets = listOf(
+                                    listOf(ElementReference(TEST_NAMESPACE, "birth_date")),
+                                    listOf(
+                                        ElementReference(TEST_NAMESPACE, "birth_year"),
+                                        ElementReference(TEST_NAMESPACE, "birth_month"),
+                                    ),
+                                ),
+                            )
+                        ),
+                    ),
+                )
+            )
+        )
+
+        val consentData = docRequest.extractConsentData()
+
+        assertEquals(
+            mapOf(
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "age_over_18") to listOf(
+                    listOf(DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_date")),
+                    listOf(
+                        DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_year"),
+                        DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_month"),
+                    ),
+                ),
+            ),
+            consentData.alternatives,
+        )
+    }
+
+    /**
+     * A request may name a data element in several entries of alternative element sets, all of which VC-K matches, so
+     * consent must not leave out the element sets of any of them.
+     */
+    @Test
+    fun reportsAlternativeElementSetsOfAllEntriesForOneDataElement() = runTest {
+        registerTestMetadata()
+        val ageOver18 = ElementReference(TEST_NAMESPACE, "age_over_18")
+        val docRequest = DocRequest(
+            itemsRequest = ByteStringWrapper(
+                ItemsRequest(
+                    docType = TEST_DOCTYPE,
+                    namespaces = mapOf(
+                        TEST_NAMESPACE to ItemsRequestList(listOf(SingleItemsRequest("age_over_18", false)))
+                    ),
+                    requestInfo = DocRequestInfo(
+                        alternativeDataElements = listOf(
+                            AlternativeDataElementsSet(
+                                requestedElement = ageOver18,
+                                alternativeElementSets = listOf(listOf(ElementReference(TEST_NAMESPACE, "birth_date"))),
+                            ),
+                            AlternativeDataElementsSet(
+                                requestedElement = ageOver18,
+                                alternativeElementSets = listOf(listOf(ElementReference(TEST_NAMESPACE, "birth_year"))),
+                            ),
+                        ),
+                    ),
+                )
+            )
+        )
+
+        val consentData = docRequest.extractConsentData()
+
+        assertEquals(
+            mapOf(
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "age_over_18") to listOf(
+                    listOf(DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_date")),
+                    listOf(DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_year")),
+                ),
+            ),
+            consentData.alternatives,
+            "Consent leaves out alternative element sets the mdoc may disclose",
+        )
+    }
+
+    /**
+     * The selection pages mark a data element by whether the relying party is registered to request it, also when
+     * it is labelled with its alternatives, which the request offers rather than requests by name.
+     */
+    @Test
+    fun reportsRegistrationOfEachRequestedDataElement() {
+        val consentData = IsoDeviceRequestConsentData(
+            scheme = ConstantIndex.AtomicAttribute2023,
+            attributes = listOf(
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "age_over_18"),
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "portrait"),
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "given_name"),
+            ),
+            retainedAttributes = emptySet(),
+            alternatives = mapOf(
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "age_over_18") to
+                    listOf(listOf(DCQLClaimsPathPointer(TEST_NAMESPACE, "birth_date"))),
+            ),
+        )
+
+        val registered = consentData.registeredAttributes(
+            listOf(
+                MdocClaimReference(TEST_NAMESPACE, "age_over_18") to true,
+                MdocClaimReference(TEST_NAMESPACE, "portrait") to false,
+                MdocClaimReference("other.namespace", "given_name") to false,
+            )
+        )
+
+        assertEquals(
+            mapOf(
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "age_over_18") to true,
+                DCQLClaimsPathPointer(TEST_NAMESPACE, "portrait") to false,
+            ),
+            registered,
         )
     }
 

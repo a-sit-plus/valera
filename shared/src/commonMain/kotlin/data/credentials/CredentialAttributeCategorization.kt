@@ -1,6 +1,6 @@
 package data.credentials
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isEuPidIso
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isEuPidSdJwt
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isMdl
@@ -13,7 +13,7 @@ import data.PersonalDataCategory
  *  separate between the attribute to be requested (which is the first entry in the pair)
  *  and the subfields (e.g. if the field itself is an encoded json object) to be displayed in the generic data view (if any, otherwise null)
  */
-typealias AttributeUnpackingInformation = Pair<NormalizedJsonPath, List<NormalizedJsonPath>?>
+typealias AttributeUnpackingInformation = Pair<DCQLClaimsPathPointer, List<DCQLClaimsPathPointer>?>
 
 @Suppress("DEPRECATION")
 interface CredentialAttributeCategorization {
@@ -33,7 +33,7 @@ interface CredentialAttributeCategorization {
 
     abstract class Template(
         categorization: Map<PersonalDataCategory, List<AttributeUnpackingInformation>>,
-        allAttributes: Collection<NormalizedJsonPath>,
+        allAttributes: Collection<DCQLClaimsPathPointer>,
     ) : CredentialAttributeCategorization {
         private val categorization by lazy {
             categorization.withOthersFrom(allAttributes)
@@ -43,18 +43,14 @@ interface CredentialAttributeCategorization {
             return categorization[personalDataCategory]
         }
 
-        private fun Map<PersonalDataCategory, List<Pair<NormalizedJsonPath, List<NormalizedJsonPath>?>>>.withOthersFrom(
-            allAttributes: Collection<NormalizedJsonPath>
-        ): Map<PersonalDataCategory, List<Pair<NormalizedJsonPath, List<NormalizedJsonPath>?>>> {
+        private fun Map<PersonalDataCategory, List<Pair<DCQLClaimsPathPointer, List<DCQLClaimsPathPointer>?>>>.withOthersFrom(
+            allAttributes: Collection<DCQLClaimsPathPointer>
+        ): Map<PersonalDataCategory, List<Pair<DCQLClaimsPathPointer, List<DCQLClaimsPathPointer>?>>> {
             val categorization = this
             val categorizedAttributes =
                 categorization.map { it.value.map { it.first } }.flatten()
-            val otherAttributes = allAttributes.filterNot { uncategorized ->
-                categorizedAttributes.any { categorized ->
-                    categorized.toString() == uncategorized.toString()
-                }
-            }.map {
-                NormalizedJsonPath() + it to (null as List<NormalizedJsonPath>?)
+            val otherAttributes = allAttributes.filterNot { it in categorizedAttributes }.map {
+                it to (null as List<DCQLClaimsPathPointer>?)
             }
             return categorization + (if (otherAttributes.isEmpty()) listOf() else listOf(
                 PersonalDataCategory.OtherData to otherAttributes,

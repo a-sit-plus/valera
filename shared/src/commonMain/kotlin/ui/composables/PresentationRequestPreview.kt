@@ -1,135 +1,29 @@
 package ui.composables
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import at.asitplus.catchingUnwrapped
-import at.asitplus.jsonpath.core.NormalizedJsonPath
-import at.asitplus.jsonpath.core.NormalizedJsonPathSegment
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.valera.resources.Res
-import at.asitplus.valera.resources.error_complex_dcql_query
-import at.asitplus.valera.resources.error_invalid_dcql_query
+import at.asitplus.valera.resources.text_label_alternative_and
+import at.asitplus.valera.resources.text_label_alternative_or
 import at.asitplus.valera.resources.text_label_intent_to_retain
-import at.asitplus.wallet.app.common.DcqlConsentData
 import at.asitplus.wallet.app.common.IsoDeviceRequestConsentData
 import at.asitplus.wallet.app.common.ZkMode
-import at.asitplus.wallet.app.common.extractConsentData
-import at.asitplus.wallet.app.common.toNormalizedJsonPathUntilWildcard
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.getLocalization
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.uiLabel
-import at.asitplus.wallet.lib.data.JsonClaimReference
-import at.asitplus.wallet.lib.data.MdocClaimReference
+import at.asitplus.wallet.app.common.toDisplayString
+import at.asitplus.wallet.lib.agent.validation.relyingParty.registrationCertificate.RequestCredentialAttributesValidity
 import at.asitplus.wallet.lib.data.ConstantIndex
-import at.asitplus.wallet.lib.data.CredentialPresentationRequest
-import at.asitplus.wallet.lib.data.CredentialPresentationRequest.DCQLRequest
-import at.asitplus.wallet.lib.data.CredentialScheme
-import data.credentials.jwtClaimLabel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-
-@Composable
-fun PresentationRequestPreview(
-    presentationRequest: CredentialPresentationRequest,
-    errorAction: (Throwable) -> Unit,
-) {
-    when (presentationRequest) {
-        is DCQLRequest -> DcqlRequestPreview(presentationRequest, errorAction)
-        is CredentialPresentationRequest.IsoDeviceRetrieval -> IsoDeviceRequestPreview(presentationRequest, errorAction)
-    }
-}
-
-@Composable
-fun IsoDeviceRequestPreview(
-    presentationRequest: CredentialPresentationRequest.IsoDeviceRetrieval,
-    errorAction: (Throwable) -> Unit,
-    /** `false` if the request is only a summary without zero-knowledge information. */
-    showZkMode: Boolean = true,
-) {
-    // Resolved in a coroutine: scheme resolution may fetch type metadata (from the persistent cache or remotely)
-    // when the in-memory scheme index is still cold, e.g. right after the iOS identity provider extension process
-    // started for a DC API request. Resolved per document request, so one unresolvable document type reports its
-    // own error instead of blanking the preview for every other document in the same request.
-    val consentData by produceState<List<IsoDeviceRequestConsentData>?>(null, presentationRequest) {
-        value = presentationRequest.deviceRequest.docRequests.mapNotNull { docRequest ->
-            withContext(Dispatchers.Default) {
-                catchingUnwrapped { docRequest.extractConsentData() }
-            }.onFailure(errorAction).getOrNull()
-        }
-    }
-    if (consentData == null) {
-        PresentationRequestLoadingIndicator()
-    }
-    consentData?.forEach { request ->
-        RequestedCredentialPreview(
-            scheme = request.scheme,
-            representation = ConstantIndex.CredentialRepresentation.ISO_MDOC,
-            attributes = request.attributes.associateWith { false },
-            intendsToRetain = request::intendsToRetain,
-            zkMode = if (showZkMode) request.zkMode else ZkMode.UNKNOWN,
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-@Composable
-fun DcqlRequestPreview(
-    presentationRequest: DCQLRequest,
-    errorAction: (Throwable) -> Unit,
-) {
-    if (presentationRequest.dcqlQuery.requestedCredentialSetQueries.size != 1) {
-        return errorAction(UnsupportedOperationException(stringResource(Res.string.error_complex_dcql_query)))
-    }
-    val credentialSetQuery = presentationRequest.dcqlQuery.requestedCredentialSetQueries.first()
-
-    if (credentialSetQuery.options.size != 1) {
-        return errorAction(UnsupportedOperationException(stringResource(Res.string.error_complex_dcql_query)))
-    }
-    val requestedCredentialCombination = credentialSetQuery.options.first()
-
-    val invalidQueryMessage = stringResource(Res.string.error_invalid_dcql_query)
-    // Metadata resolution may involve I/O, so keep it outside the composition dispatcher.
-    val consentData by produceState<List<DcqlConsentData>?>(null, presentationRequest) {
-        value = withContext(Dispatchers.Default) {
-            catchingUnwrapped {
-                requestedCredentialCombination.map { credentialQueryIdentifier ->
-                    val credentialQuery = presentationRequest.dcqlQuery.credentials.find {
-                        it.id == credentialQueryIdentifier
-                    } ?: throw IllegalArgumentException(invalidQueryMessage)
-                    credentialQuery.extractConsentData()
-                }
-            }
-        }.onFailure(errorAction).getOrNull()
-    }
-
-    if (consentData == null) {
-        PresentationRequestLoadingIndicator()
-    }
-    consentData?.forEach { (representation, scheme, attributePaths, zkMode) ->
-        RequestedCredentialPreview(
-            scheme = scheme,
-            representation = representation,
-            zkMode = zkMode,
-            attributes = attributePaths?.map {
-                when (it) {
-                    is MdocClaimReference -> NormalizedJsonPath() + it.namespace + it.claimName
-                    is JsonClaimReference -> it.path.toNormalizedJsonPathUntilWildcard()
-                    null -> null
-                }
-            }?.associateWith { false },
-        )
-    }
-}
+import ui.presentation.CredentialQueryUiModel
+import ui.presentation.CredentialQueryUiModelAttributeLabels
 
 @Composable
 internal fun PresentationRequestLoadingIndicator() {
@@ -141,45 +35,41 @@ internal fun PresentationRequestLoadingIndicator() {
     }
 }
 
+/**
+ * What an ISO document request asks for, as the start page and the selection pages show it: each requested data
+ * element with its alternatives, e.g. "Age over 18 or Birth date" (ISO/IEC DIS 18013-5:2026, 10.2.4), marked if the
+ * verifier intends to retain it, and, if [showZkMode], whether it asks for a zero-knowledge proof. With
+ * [allowedAttributes], each element is marked by whether the relying party is registered to request it, see
+ * [IsoDeviceRequestConsentData.registeredAttributes].
+ */
 @Composable
-fun RequestedCredentialPreview(
-    scheme: CredentialScheme,
-    representation: ConstantIndex.CredentialRepresentation,
-    attributes: Map<NormalizedJsonPath?, Boolean>?,
-    intendsToRetain: (NormalizedJsonPath) -> Boolean = { false },
-    zkMode: ZkMode = ZkMode.UNKNOWN,
-) {
-    val schemeName = scheme.uiLabel()
-    val format = representation.name
-    val intentToRetainText = stringResource(Res.string.text_label_intent_to_retain)
-    val localizations = attributes?.let { claimReferences ->
-        val otherClaims = claimReferences.count {
-            it.key == null
+fun IsoDeviceRequestConsentData.toCredentialQueryUiModel(
+    showZkMode: Boolean,
+    allowedAttributes: RequestCredentialAttributesValidity? = null,
+): CredentialQueryUiModel {
+    val or = stringResource(Res.string.text_label_alternative_or)
+    val and = stringResource(Res.string.text_label_alternative_and)
+    val intentToRetain = stringResource(Res.string.text_label_intent_to_retain)
+    val labels = attributes.associateWith { path ->
+        val label = (listOf(listOf(path)) + alternatives[path].orEmpty()).joinToString(" $or ") { set ->
+            set.joinToString(" $and ") { attributeLabel(it) }
         }
-        val singleClaimReferences = claimReferences.filter {
-            it.key != null
-        }.mapKeys {
-            it.key!!
-        }
-        otherClaims to singleClaimReferences.mapKeys { (path, _) ->
-            val label = catchingUnwrapped {
-                scheme.getLocalization(path)
-                    ?: representation.getMetadataLocalization(path)?.let { stringResource(it) }
-                    ?: path.toShorthandNameSegmentNotationWherePossible().removePrefix("$.")
-            }.getOrElse { path.toShorthandNameSegmentNotationWherePossible().removePrefix("$.") }
-            if (intendsToRetain(path)) "$label ($intentToRetainText)" else label
-        }
+        if (intendsToRetain(path)) "$label ($intentToRetain)" else label
     }
-    ConsentAttributesSection(
-        title = "$schemeName (${format})",
-        attributes = localizations,
-        zkMode = zkMode,
+    return CredentialQueryUiModel(
+        credentialRepresentationLocalized = ConstantIndex.CredentialRepresentation.ISO_MDOC.uiLabel(),
+        credentialSchemeLocalized = scheme.uiLabel(),
+        requestedAttributesLocalized = CredentialQueryUiModelAttributeLabels(
+            attributesLocalized = labels.values.toList(),
+            otherAttributes = 0,
+            // keyed by the label the page shows, which includes the alternatives
+            allowedAttributes = allowedAttributes?.let { validity ->
+                registeredAttributes(validity).mapKeys { (path, _) -> labels.getValue(path) }
+            },
+        ),
+        zkMode = if (showZkMode) zkMode else ZkMode.UNKNOWN,
     )
 }
 
-fun ConstantIndex.CredentialRepresentation.getMetadataLocalization(path: NormalizedJsonPath): StringResource? {
-    val firstSegment = path.firstOrNull()?.let {
-        it as? NormalizedJsonPathSegment.NameSegment
-    } ?: return null
-    return if (this == ConstantIndex.CredentialRepresentation.ISO_MDOC) null else jwtClaimLabel(firstSegment.memberName)
-}
+private fun IsoDeviceRequestConsentData.attributeLabel(path: DCQLClaimsPathPointer): String =
+    catchingUnwrapped { scheme.getLocalization(path) }.getOrNull() ?: path.toDisplayString()

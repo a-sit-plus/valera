@@ -1,7 +1,6 @@
 package at.asitplus.wallet.app.common
 
 import at.asitplus.signum.indispensable.CryptoSignature
-import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.signum.supreme.SignatureResult
 import at.asitplus.signum.supreme.os.PlatformSigningProviderSigner
 import at.asitplus.valera.resources.Res
@@ -10,13 +9,10 @@ import at.asitplus.wallet.lib.agent.KeyMaterial
 import io.github.aakira.napier.Napier
 import org.jetbrains.compose.resources.getString
 
-open class WalletKeyMaterial(val keyMaterial: KeyMaterial) :
-    KeyMaterial by keyMaterial {
-
-    init {
-        // Napier.i won't print anything to logcat, because it's not initialized yet
-        println("Using this WalletKeyMaterial: ${joseCompliantSerializer.encodeToString(keyMaterial.jsonWebKey)}")
-    }
+open class WalletKeyMaterial(
+    val keyMaterial: KeyMaterial,
+    private val uiCallbacks: SigningUiCallbacks,
+) : KeyMaterial by keyMaterial {
 
     override suspend fun sign(
         data: ByteArray
@@ -28,23 +24,13 @@ open class WalletKeyMaterial(val keyMaterial: KeyMaterial) :
                 signer.sign(data) {
                     unlockPrompt {
                         message = promptTitle
-                        promptCancelText?.let { cancelText = it }
                     }
                 }
             }
 
             else -> signer.sign(data)
         }.also {
-            when (it) {
-                is SignatureResult.Error -> onSignError?.invoke()
-                is SignatureResult.Failure -> onUnauthenticated?.invoke()
-                is SignatureResult.Success -> onSuccess?.invoke()
-            }
+            if (it is SignatureResult.Failure) uiCallbacks.onUnauthenticated?.invoke()
         }
     }
-
-    var onUnauthenticated: (() -> Unit)? = null
-    var onSignError: (() -> Unit)? = null
-    var onSuccess: (() -> Unit)? = null
-    var promptCancelText: String? = null
 }

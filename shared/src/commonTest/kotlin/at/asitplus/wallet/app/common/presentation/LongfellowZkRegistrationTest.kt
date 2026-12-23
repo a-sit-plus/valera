@@ -37,10 +37,9 @@ class LongfellowZkRegistrationTest {
 
     @Test
     fun deviceRequestNeedsZkBackendOnlyWithZkRequest() {
-        assertFalse(deviceRequest(zkRequest = null).toCredentialPresentation().requestsZkProof())
+        assertFalse(deviceRetrievalPresentation(zkRequest = null).requestsZkProof())
         assertTrue(
-            deviceRequest(ZkRequest(zkRequired = false, systemSpecs = emptyList()))
-                .toCredentialPresentation().requestsZkProof()
+            deviceRetrievalPresentation(ZkRequest(zkRequired = false, systemSpecs = emptyList())).requestsZkProof()
         )
     }
 
@@ -58,14 +57,17 @@ class LongfellowZkRegistrationTest {
             ),
         )
 
-        assertFalse(dcqlRequest(DCQLCredentialQueryList(plain)).toCredentialPresentation().requestsZkProof())
-        assertTrue(dcqlRequest(DCQLCredentialQueryList(plain, zk)).toCredentialPresentation().requestsZkProof())
+        assertFalse(dcqlPresentation(DCQLCredentialQueryList(plain)).requestsZkProof())
+        assertTrue(dcqlPresentation(DCQLCredentialQueryList(plain, zk)).requestsZkProof())
     }
 
-    private fun dcqlRequest(credentials: DCQLCredentialQueryList<*>) =
+    /** A presentation of [credentials] without submissions, as [requestsZkProof] looks at its request only. */
+    private fun dcqlPresentation(credentials: DCQLCredentialQueryList<*>) =
         CredentialPresentationRequest.DCQLRequest(DCQLQuery(credentials = credentials))
+            .toCredentialPresentation(credentialQuerySubmissions = mapOf())
 
-    private fun deviceRequest(zkRequest: ZkRequest?) = CredentialPresentationRequest.IsoDeviceRetrieval(
+    /** A presentation of an mDL request with [zkRequest] without submissions, see [dcqlPresentation]. */
+    private fun deviceRetrievalPresentation(zkRequest: ZkRequest?) = CredentialPresentationRequest.IsoDeviceRetrieval(
         DeviceRequest(
             parsedVersion = Version(1, 0),
             docRequests = arrayOf(
@@ -73,14 +75,18 @@ class LongfellowZkRegistrationTest {
                     itemsRequest = ByteStringWrapper(
                         ItemsRequest(
                             docType = DOC_TYPE,
-                            namespaces = mapOf(DOC_TYPE to ItemsRequestList(listOf(SingleItemsRequest("age_over_18", false)))),
+                            namespaces = mapOf(
+                                DOC_TYPE to ItemsRequestList(
+                                    listOf(SingleItemsRequest("age_over_18", false))
+                                )
+                            ),
                             requestInfo = zkRequest?.let { DocRequestInfo(zkRequest = it) },
                         )
                     )
                 )
             )
         )
-    )
+    ).toCredentialPresentation(docRequestSubmissions = mapOf())
 
     private companion object {
         const val DOC_TYPE = "org.iso.18013.5.1.mDL"

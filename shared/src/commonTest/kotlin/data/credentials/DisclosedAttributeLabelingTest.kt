@@ -1,9 +1,9 @@
 package data.credentials
 
 import at.asitplus.iso.IssuerSignedItem
-import at.asitplus.jsonpath.core.NormalizedJsonPath
 import at.asitplus.openid.OidcUserInfo
 import at.asitplus.openid.OidcUserInfoExtended
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.lib.agent.CredentialToBeIssued
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithSelfSignedCert
 import at.asitplus.wallet.lib.agent.EphemeralKeyWithoutCert
@@ -27,8 +27,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * A consent list must never under-report what is about to be disclosed. The requested paths are built by the
- * matching layer rather than taken from the credential, and [NormalizedJsonPath] has no value equality, so an
- * attribute lookup keyed on path identity silently drops every row it cannot resolve.
+ * matching layer rather than taken from the credential, so an attribute lookup keyed on path identity instead of
+ * path value would silently drop every row it cannot resolve.
  */
 class DisclosedAttributeLabelingTest {
 
@@ -38,7 +38,7 @@ class DisclosedAttributeLabelingTest {
         val credential = storeIsoCredential(scheme)
         // rebuild the paths the way the matching layer does: equal in value to the credential's own, but not identical
         val requested = credential.toGenericAttributeList()
-            .map { (path, _) -> path.fold(NormalizedJsonPath()) { rebuilt, segment -> rebuilt + segment } }
+            .map { (path, _) -> DCQLClaimsPathPointer(path.segments) }
         assertEquals(2, requested.size, "test credential should carry both issued data elements")
 
         val labeled = credential.labeledDisclosedAttributes(scheme, requested) { Result.failure(NotImplementedError()) }
@@ -56,7 +56,7 @@ class DisclosedAttributeLabelingTest {
     fun keepsPresentationAttributeWithoutDisplayableValue() = runTest {
         val scheme = IsoMdocFallbackCredentialScheme(DOCTYPE)
         val credential = storeIsoCredential(scheme)
-        val path = NormalizedJsonPath() + DOCTYPE + "portrait"
+        val path = DCQLClaimsPathPointer(DOCTYPE, "portrait")
         val attributes = listOf(path to byteArrayOf(1, 2, 3))
 
         val labeled = FallbackCredentialAdapter(attributes, credential, scheme)

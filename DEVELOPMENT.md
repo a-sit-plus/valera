@@ -48,6 +48,19 @@ For a persistent local setting, add it to the root `local.properties` or `gradle
 disableAppleTargets=true
 ```
 
+### Android test runners without sudo
+
+`.github/workflows/test-android.yml` uses a self-hosted Linux runner for private repositories. It skips the shared setup action's privileged KVM configuration and checks that the runner can read and write `/dev/kvm` before running the emulator tests. Public GitHub-hosted runners continue to use the shared KVM setup.
+
+Provision KVM on the self-hosted machine once, outside the workflow:
+
+* Enable hardware virtualization and ensure the host exposes `/dev/kvm`. A VM host also needs nested virtualization enabled by its administrator.
+* Give the runner account read/write access to `/dev/kvm`, typically through membership in the device's `kvm` group. Restart the runner service after changing its group membership.
+* For Docker runners, pass the device into the container (`--device=/dev/kvm`) and give the container's runner user access to the device's numeric group ID, for example with `--group-add` set to the host device's group ID. Membership in a container group named `kvm` alone is insufficient if its numeric ID differs from the device's.
+* Preinstall the Android SDK/emulator prerequisites and make SDK/cache directories writable by the runner account. The workflow does not install OS packages or grant device permissions on the private runner.
+
+The administrator may need elevated access for host provisioning; the workflow runner itself does not need sudo. Emulator tests remain enabled and fail with a provisioning message if KVM access is missing.
+
 ## Local deployments
 
 Building of the Android App locally requires a signer certificate to be configured. To do this you will need to generate a keystore file and add the keystore's password to your `local.properties` file.
@@ -189,13 +202,93 @@ Required secrets for GitHub Actions:
 - `APPLE_CERT_PASSWORD` with the password of the certificate you've exported
 - `APPLE_DEVELOPMENT_TEAM` wtih the Apple Team ID
 
-For Android we use a keystore to sign and build the app. The keystore is checked in, the password needs to be set as a environment variable.
+### Android: APKs, internal testing and promotion to open testing
 
-Setup:
- - Create a new keystore, e.g. from Android Studio
+Run **Publish Android App** (`.github/workflows/publish-android.yml`) manually from GitHub Actions. The workflow runs `bundle exec fastlane android deploy` from `androidApp/`. The lane in `androidApp/fastlane/Fastfile` reads the version codes of Play's internal, closed (`alpha`), open (`beta`) and production tracks with [`google_play_track_version_codes`](https://docs.fastlane.tools/actions/google_play_track_version_codes/), as the iOS lane does with the latest TestFlight build number. It builds debug and release APKs and a release Android App Bundle (`.aab`) with the highest of these version codes plus one, passed to Gradle as `-Pversion.code`, which overrides `version.code` in `gradle.properties`. It then uploads the bundle to Google Play's **internal testing** track (`track: "internal"`) with Fastlane's built-in [`upload_to_play_store`](https://docs.fastlane.tools/actions/upload_to_play_store/) action. The workflow saves the APKs and the bundle as artifacts, also if the upload fails. The release is rolled out to the configured internal testers (`release_status: "completed"`, up to 100 testers). Promotion to open testing is a separate manual step; the lane does not publish to open testing or production. Store metadata, release notes, images and screenshots are managed in Play Console and are not uploaded by this lane.
 
-Required secrets for GitHub Actions:
-- `ANDROID_CERT_PASSWORD` with the password for the keystore you've exported
+Open testing lets anyone join through the opt-in link, similar to a TestFlight public link, and also makes the beta visible on Google Play. It does not require an email allowlist or Google Group. Closed testing would restrict enrollment to an approved list or group even if its opt-in link were shared publicly. Google's Developer API calls the open testing track [`beta`](https://developers.google.com/android-publisher/tracks#track_name_for_form_factor_tracks).
+
+After testing internally, promote the release to **Open testing** in Play Console, or create an open testing release and use **Add from library** to select the already uploaded bundle. This reuses the exact same build and `versionCode`: do not rebuild, re-upload, or increment the version code just to promote it. Complete the open testing setup and any required review before rolling it out. See Google's [release guide](https://support.google.com/googleplay/android-developer/answer/9859348).
+
+#### Ruby and Android build hosts
+
+Android publishing reuses `iosApp/Gemfile` and `iosApp/Gemfile.lock`, including the same pinned Fastlane version as iOS. `BUNDLE_GEMFILE` selects that shared dependency definition; the Android lane has its own Fastfile and does not load the iOS signing lanes. The lockfile includes Linux and generic Ruby platforms alongside macOS.
+
+The workflow uses `ruby/setup-ruby@v1` with Ruby **3.3** and `bundler-cache: true`. It installs the lockfile's Bundler version (currently **2.4.10**), runs `bundle install`, and caches the gems. There is no separate `gem install fastlane` step.
+
+* **GitHub-hosted Ubuntu runners:** Ruby and gems are provisioned by the action; no manual host setup is needed.
+* **Self-hosted Linux runners** (used when this repository is private): provision the existing Android/JDK build prerequisites plus Ruby's runtime libraries and a C/C++ build toolchain for native gems. A host matching a supported GitHub runner image can use the action's prebuilt Ruby; it needs matching OpenSSL libraries, libyaml and libgmp, with `/opt/hostedtoolcache` and `/home/runner` writable by the runner account. On other distributions, install Ruby 3.3 in the runner tool cache as instructed by `ruby/setup-ruby` when it detects an unsupported host. A system `ruby` or `gem` on `PATH` alone is not sufficient for the action's tool-cache lookup. The runner also needs network access to download Ruby, Bundler and gems and to call the Google Play API. Install OS packages/tool-cache Ruby while provisioning the host, rather than using `sudo` during publishing.
+
+The Ruby installation must include **RubyGems and development headers**. Source-built and action-provided Rubies normally include the headers; packaged Ruby may need a matching `ruby-dev`/`ruby-devel` package. Bundler compiles native extensions for gems such as `json`, `bigdecimal` and `nkf`; having only the Ruby interpreter is not enough.
+
+See [`ruby/setup-ruby` self-hosted runner requirements](https://github.com/ruby/setup-ruby#using-self-hosted-runners). No Ruby installation is needed for Android workflows that only build/test through Gradle.
+
+For local uploads, install Ruby 3.3 with RubyGems and Bundler, then run from the repository root:
+
+```bash
+export BUNDLE_GEMFILE="$PWD/iosApp/Gemfile"
+gem install bundler -v 2.4.10
+bundle install
+# Set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON to the raw JSON key contents securely.
+cd androidApp
+bundle exec fastlane android deploy
+```
+
+The lane builds and signs the APKs and the bundle itself, with the next free version code, before uploading the bundle. The Gradle build it runs needs `android.cert.password` or `ANDROID_CERT_PASSWORD` as described above.
+
+#### One-time Play Console and signing setup
+
+1. In the team's [Google Play Console](https://play.google.com/console), create Valera with package name `at.asitplus.wallet.app.android`. Under **Testing > Internal testing > Testers**, configure the tester list, feedback URL/email and opt-in link. Before later promoting a release to open testing, complete the required public store listing, policy declarations (including Data safety), and country availability. Under **Testing > Open testing > Testers**, select the tester limit (or unlimited), set a feedback URL/email, and copy the public opt-in link to share on `wallet.a-sit.plus`. Open testing must be available for the developer account; complete any account-specific prerequisites shown by Play Console first.
+2. Configure **Play App Signing** to **provide your own app signing key**, using the existing key that signs the APKs distributed on `wallet.a-sit.plus`. Follow Play Console's encrypted key export/upload instructions (PEPK). Retain the local key: it continues signing website APKs, while Google receives a copy for signing Play-delivered APKs. Check that the Play app signing certificate's SHA-256 fingerprint matches the certificate of the website release APK. Accepting a new Google-generated key instead would give the two distributions different signing identities.
+3. Check the existing signing certificate before enrollment. Google Play requires its validity to end after **22 October 2033**. The 365-day certificate command in **Local deployments** above is for local debug builds and does not meet this requirement. Do not generate a replacement release key just to add Play distribution.
+4. The current Gradle configuration signs both APKs and the release bundle with `androidApp/keystore.p12`, alias `key0`. Register that same key's certificate as the **upload certificate** in Play Console as well. Google permits using one key for app signing and uploads; a separate upload key is recommended by Google, but would require a separate bundle signing configuration in this project.
+5. Build the first release bundle locally with `./gradlew :androidApp:bundleRelease` using the existing signing configuration, or download it from the workflow's **Wallet App Android (Google Play)** artifact. Upload it manually in Play Console and roll out the first internal testing release before using automated publishing. The lane needs a version code already on Play to count up from. Workflow artifacts are saved even if the lane fails during initial setup. Finish any required declarations/review steps in Play Console. Testers must opt out of internal testing before opting into open testing.
+
+Keep `applicationId` and the app signing certificate consistent across website and Play builds. Play does not allow uploading another bundle with an already used version code; the publishing lane therefore numbers each upload after the highest version code on Play, including repeat workflow runs, and `version.code` in `gradle.properties` applies only to builds made outside that lane. A version code used only by a release on a custom closed testing track is not seen by the lane, and Play rejects that upload. Promoting the existing bundle between tracks retains its version code. Coordinate version codes across both distribution channels so updates can move forward without uninstalling the app: the APKs of the publishing workflow carry the same version code as the bundle it uploads, while APKs built elsewhere use `version.code` from `gradle.properties`.
+
+See Google's [Play App Signing guide](https://support.google.com/googleplay/android-developer/answer/9842756), [certificate requirements](https://developer.android.com/studio/publish/app-signing#considerations), and [testing-track setup](https://support.google.com/googleplay/android-developer/answer/9845334).
+
+#### Google Play API credentials
+
+1. Create or select a team-owned project in [Google Cloud Console](https://console.cloud.google.com/) and enable the [Google Play Android Developer API](https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com).
+2. Under **IAM & Admin > Service Accounts**, create a service account for GitHub publishing. It does not need a Google Cloud project role for Play publishing; its app access is granted in Play Console.
+3. In **Play Console > Users and permissions**, invite the service account's email address. Grant access to Valera only, with **View app information (read-only)** and **Release apps to testing tracks**. Tester lists and open testing enrollment settings are managed manually in Play Console; the workflow does not need production-release or tester-management permissions.
+4. In Google Cloud Console, open that service account's **Keys > Add key > Create new key > JSON** and download the JSON file. Store its complete, raw JSON contents in the GitHub secret below; do not Base64-encode it or commit it.
+
+The service account and its JSON key can only be created in Google Cloud Console, not in Play Console. If you only have Play Console access, you do not need access to an existing Cloud project: any Google account can create its own project free of charge, without a billing account, and follow steps 1, 2 and 4 there. The project does not need to be linked to the Play developer account; Google [no longer requires that link](https://developers.google.com/android-publisher/getting_started), and step 3 alone grants the service account access to the app. Step 3 requires a Play Console account allowed to manage users; otherwise ask a Play Console admin to invite the service account. A Google Workspace organization may block creating projects or service account keys, in which case a Cloud administrator has to create the service account or its key. Prefer a team-owned project over a personal one, so that publishing does not depend on an individual account.
+
+See Google's [Developer API setup](https://developers.google.com/android-publisher/getting_started) and [Play Console permission definitions](https://support.google.com/googleplay/android-developer/answer/9844686).
+
+#### GitHub Actions secrets
+
+Set these under the GitHub repository's **Settings > Secrets and variables > Actions > Repository secrets** (or provide organization secrets with access to this repository):
+
+| Secret | Value and source |
+| --- | --- |
+| `ANDROID_CERT_PASSWORD` | Existing password for `androidApp/keystore.p12` and its `key0` entry, obtained from the maintainer responsible for the website APK signing key. The workflow passes it to Gradle. Keep the existing value if it is already configured. |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | Complete JSON key file downloaded from **Google Cloud Console > IAM & Admin > Service Accounts > the publishing account > Keys**. Used to authenticate the upload to Play. |
+
+The existing workflow uses the repository's checked-in Android keystore; no additional keystore secret is introduced here. Do not commit new keys, passwords, or service-account JSON files. No Google account password, developer-account ID secret, or OAuth client secret is needed.
+
+#### Update check
+
+On start, the app checks for updates depending on where it was installed from:
+
+* **Installed from Google Play** (the installer reported by `PackageManager.getInstallSourceInfo` is `com.android.vending`): the app asks Google Play through the [In-App Updates API](https://developer.android.com/guide/playcore/in-app-updates). If Play offers an update for this device, a snackbar starts Play's immediate update flow, which installs the update and restarts the app. `check.json` is not used, so the snackbar only appears once Play can deliver the update. This only works for builds delivered by Play, e.g. through internal testing or internal app sharing, not for locally installed builds.
+* **Installed otherwise**, e.g. the APK from the website: the app reads `https://wallet.a-sit.plus/check.json` and shows a snackbar if `latestVersion` of its package name is newer than its own version name. Its action opens `updateUrl` if set, otherwise the Google Play listing in the Play Store app, and falls back to `https://wallet.a-sit.plus/` on devices without Google Play:
+
+```json
+{
+    "apps": {
+        "at.asitplus.wallet.app.android": {
+            "latestVersion": "5.9.3",
+            "updateUrl": "https://play.google.com/store/apps/details?id=at.asitplus.wallet.app.android"
+        }
+    }
+}
+```
+
+Updating a website APK installation through Google Play replaces it in place only if Play signs with the same key as the website APKs and the Play build has a higher `versionCode`, see the signing setup above.
 
 ## DC API matcher
 

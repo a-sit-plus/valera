@@ -1,10 +1,14 @@
 
+#include <algorithm>
+
 #include "dcql.h"
 #include "logger.h"
 #include "paths.h"
 #include "base64.h"
 #include <cmath>
 #include <algorithm>
+#include <map>
+#include <set>
 
 extern "C" {
 #include "credentialmanager.h"
@@ -148,6 +152,22 @@ DcqlQuery DcqlQuery::parse(cJSON* dcqlQuery) {
             }
         }
 
+        bool multiple = cJSON_IsTrue(cJSON_GetObjectItem(credential, "multiple"));
+        bool keyBindingRequired = true;
+        cJSON* rchbItem = cJSON_GetObjectItem(credential, "require_cryptographic_holder_binding");
+        if (rchbItem != nullptr && cJSON_IsFalse(rchbItem)) {
+            keyBindingRequired = false;
+        }
+        if (format == "mso_mdoc_zk") {
+            keyBindingRequired = true;
+        }
+        bool hasTransactionData = false;
+        for (const auto& rc : requestedClaims) {
+            if (!rc.path.empty() && rc.path[0] == "org.iso.transactiondata") {
+                hasTransactionData = true;
+                break;
+            }
+        }
         std::vector<std::vector<uint8_t>> readerAuthAkis;
         dcqlCredentialQueries.push_back(DcqlCredentialQuery(
                 id,
@@ -157,7 +177,11 @@ DcqlQuery DcqlQuery::parse(cJSON* dcqlQuery) {
                 issuerIdentifiers,
                 readerAuthAkis,
                 requestedClaims,
-                claimSets
+                claimSets,
+                false,
+                multiple,
+                keyBindingRequired,
+                hasTransactionData
         ));
     }
 
@@ -201,6 +225,7 @@ void DcqlQuery::log() {
         LOG("  {");
         LOG("    id %s", q.id.c_str());
         LOG("    format %s", q.format.c_str());
+        LOG("    multiple %d", q.multiple);
         LOG("    mdocDocType %s", q.mdocDocType.c_str());
         LOG("    vctValues %s", joinStrings(q.vctValues).c_str());
         LOG("    claims = [");
@@ -260,11 +285,54 @@ bool CredentialSetOptionIsSatisfied(
     return true;
 }
 
+// The ways to offer the matches of a credential query in the picker, which requires a credential for each entry of a
+// combination. A query with `multiple` allows one or several credentials (OpenID4VP 1.0, 6.1), so several matches are
+// offered in one entry, to present one of them, and then in an entry each, to present all of them. A subset of several
+// of them is not offered, as that would take a combination for each subset.
+static std::vector<std::vector<DcqlResponseCredentialSetOptionMember>> memberAlternatives(
+        const QueryResponse& response
+) {
+    std::vector<std::vector<DcqlResponseCredentialSetOptionMember>> alternatives;
+    alternatives.push_back({DcqlResponseCredentialSetOptionMember(response.matches)});
+    if (response.query->multiple && response.matches.size() > 1) {
+        std::vector<DcqlResponseCredentialSetOptionMember> members;
+        for (const auto& match : response.matches) {
+            members.push_back(DcqlResponseCredentialSetOptionMember({match}));
+        }
+        alternatives.push_back(members);
+    }
+    return alternatives;
+}
+
+// The option for each combination of the member alternatives of its credential queries, see memberAlternatives(),
+// starting with the one that offers one credential for each query
+static std::vector<DcqlResponseCredentialSetOption> optionAlternatives(
+        const DcqlCredentialSetOption& option,
+        const std::map<std::string, QueryResponse>& credentialQueryIdToResponse
+) {
+    std::vector<DcqlResponseCredentialSetOption> alternatives = {DcqlResponseCredentialSetOption()};
+    for (const auto& credentialId : option.credentialIds) {
+        std::vector<DcqlResponseCredentialSetOption> extended;
+        for (const auto& alternative : alternatives) {
+            for (const auto& members : memberAlternatives(credentialQueryIdToResponse.at(credentialId))) {
+                auto extendedAlternative = alternative;
+                extendedAlternative.members.insert(extendedAlternative.members.end(), members.begin(), members.end());
+                extended.push_back(extendedAlternative);
+            }
+        }
+        alternatives = extended;
+    }
+    return alternatives;
+}
+
 std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDatabase, const std::string& protocol) {
     std::vector<DcqlResponseCredentialSet> credentialSets;
 
     std::map<std::string, QueryResponse> credentialQueryIdToResponse;
     for (auto& query: dcqlCredentialQueries) {
+        bool allowKeyless = !query.keyBindingRequired &&
+            query.format != "mso_mdoc_zk" &&
+            !query.hasTransactionData;
         std::vector<Credential*> credsSatifyingMeta;
         for (auto& cred: credentialDatabase->credentials) {
             if (query.format == "dc+sd-jwt" && !cred.sdJwtClaimsTree.has_value()) {
@@ -273,12 +341,27 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
             if (!cred.supportsProtocol(protocol)) {
                 continue;
             }
+            if (!cred.keyBound && !allowKeyless) {
+                continue;
+            }
             if (query.format == "mso_mdoc" || query.format == "mso_mdoc_zk") {
                 if (cred.mdocDocType != query.mdocDocType) {
                     continue;
                 }
+                if (!cred.keyBound && query.mdocDocType == "org.iso.18013.5.1.mDL") {
+                    continue;
+                }
             } else if (query.format == "dc+sd-jwt") {
-                if (std::find(query.vctValues.begin(), query.vctValues.end(), cred.vcVct) == query.vctValues.end()) {
+                bool matchesVct = std::find(query.vctValues.begin(), query.vctValues.end(), cred.vcVct) != query.vctValues.end();
+                if (!matchesVct) {
+                    for (const auto& otherVct : cred.vcOtherVcts) {
+                        if (std::find(query.vctValues.begin(), query.vctValues.end(), otherVct) != query.vctValues.end()) {
+                            matchesVct = true;
+                            break;
+                        }
+                    }
+                }
+                if (!matchesVct) {
                     continue;
                 }
             }
@@ -335,7 +418,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                     for (auto& claim : query.requestedClaims) {
                         Claim* matchingCredentialClaim = cred->findMatchingClaim(claim);
                         if (matchingCredentialClaim != nullptr) {
-                            matchingClaimValues.push_back(matchingCredentialClaim);
+                            if (std::find(matchingClaimValues.begin(), matchingClaimValues.end(), matchingCredentialClaim) == matchingClaimValues.end()) {
+                                matchingClaimValues.push_back(matchingCredentialClaim);
+                            }
                         } else if (claim.path.size() >= 1 && claim.path[0] == "org.iso.transactiondata") {
                             // Transaction data claims cannot be omitted even under lenient matching
                             failedRequiredClaim = true;
@@ -356,7 +441,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                     for (auto& claim : query.requestedClaims) {
                         Claim* matchingCredentialClaim = cred->findMatchingClaim(claim);
                         if (matchingCredentialClaim != nullptr) {
-                            matchingClaimValues.push_back(matchingCredentialClaim);
+                            if (std::find(matchingClaimValues.begin(), matchingClaimValues.end(), matchingCredentialClaim) == matchingClaimValues.end()) {
+                                matchingClaimValues.push_back(matchingCredentialClaim);
+                            }
                         } else {
                             LOG("Error resolving requested claim with path %s", claim.joinPath().c_str());
                             didNotMatch = true;
@@ -377,15 +464,24 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                 for (auto& claimSet : query.claimSets) {
                     bool didNotMatch = false;
                     auto matchingClaimValues = std::vector<Claim*>();
+                    int mdlAgeOverInClaimSet = 0;
                     for (auto& claimId : claimSet.claimIdentifiers) {
                         DcqlRequestedClaim* requestedClaim = query.findRequestedClaim(claimId);
                         if (requestedClaim == nullptr) {
                             didNotMatch = true;
                             break;
                         }
+                        if (requestedClaim->iso18013MdlAgeOverSubstitution) {
+                            if (mdlAgeOverInClaimSet >= 2) {
+                                continue;
+                            }
+                            mdlAgeOverInClaimSet++;
+                        }
                         Claim* matchingCredentialClaim = cred->findMatchingClaim(*requestedClaim);
                         if (matchingCredentialClaim != nullptr) {
-                            matchingClaimValues.push_back(matchingCredentialClaim);
+                            if (std::find(matchingClaimValues.begin(), matchingClaimValues.end(), matchingCredentialClaim) == matchingClaimValues.end()) {
+                                matchingClaimValues.push_back(matchingCredentialClaim);
+                            }
                         } else {
                             didNotMatch = true;
                             break;
@@ -417,14 +513,10 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
                 LOG("No matches for credential query with id %s", pair.second.query->id.c_str());
                 return std::nullopt;
             }
-            std::vector<DcqlResponseCredentialSetOptionMemberMatch> matches;
-            for (const auto& match : pair.second.matches) {
-                matches.push_back(match);
-            }
-            std::vector<DcqlResponseCredentialSetOptionMember> members;
-            members.push_back(DcqlResponseCredentialSetOptionMember(matches));
             std::vector<DcqlResponseCredentialSetOption> options;
-            options.push_back(DcqlResponseCredentialSetOption(members));
+            for (const auto& members : memberAlternatives(pair.second)) {
+                options.push_back(DcqlResponseCredentialSetOption(members));
+            }
             credentialSets.push_back(DcqlResponseCredentialSet(
                     false,
                     options
@@ -450,12 +542,9 @@ std::optional<DcqlResponse> DcqlQuery::execute(CredentialDatabase* credentialDat
         std::vector<DcqlResponseCredentialSetOption> options;
         for (auto& option : csq.options) {
             if (CredentialSetOptionIsSatisfied(option, credentialQueryIdToResponse)) {
-                std::vector<DcqlResponseCredentialSetOptionMember> members;
-                for (const auto& credentialId: option.credentialIds) {
-                    const auto& response = credentialQueryIdToResponse[credentialId];
-                    members.push_back(DcqlResponseCredentialSetOptionMember(response.matches));
+                for (const auto& alternative : optionAlternatives(option, credentialQueryIdToResponse)) {
+                    options.push_back(alternative);
                 }
-                options.push_back(DcqlResponseCredentialSetOption(members));
                 satisfiedCsq = true;
             }
         }
@@ -508,11 +597,105 @@ std::vector<DcqlResponseCredentialSet> DcqlResponse::consolidateCredentialSets()
     return consolidatedSets;
 }
 
-std::vector<Combination> DcqlResponse::getCredentialCombinations() {
+// The credential queries this option presents, i.e. the document requests of a document set of an ISO mdoc use case
+static std::set<std::string> credentialQueryIdsOf(const DcqlResponseCredentialSetOption& option) {
+    std::set<std::string> ids;
+    for (const auto& member : option.members) {
+        for (const auto& match : member.matches) {
+            ids.insert(match.credentialQueryId);
+        }
+    }
+    return ids;
+}
+
+static std::set<std::string> credentialQueryIdsOf(const DcqlResponseCredentialSetOptionMember& member) {
+    std::set<std::string> ids;
+    for (const auto& match : member.matches) {
+        ids.insert(match.credentialQueryId);
+    }
+    return ids;
+}
+
+// The credentials a picker entry offers, by the credential queries they match
+using PresentedMember = std::vector<std::pair<std::string, Credential*>>;
+
+static PresentedMember presentedMemberOf(const DcqlResponseCredentialSetOptionMember& member) {
+    PresentedMember presentedMember;
+    for (const auto& match : member.matches) {
+        presentedMember.push_back({match.credentialQueryId, match.credential});
+    }
+    return presentedMember;
+}
+
+static size_t numSingleMemberOptions(const DcqlResponseCredentialSet& credentialSet) {
+    return std::count_if(credentialSet.options.begin(), credentialSet.options.end(), [](const auto& option) {
+        return option.members.size() == 1;
+    });
+}
+
+// Whether a credential query is an option member of several credential sets, e.g. a document request of several use
+// cases of an ISO mdoc device request
+bool DcqlResponse::sharesCredentialQueriesBetweenSets() const {
+    std::map<std::string, size_t> credentialSetOfCredentialQuery;
+    for (size_t setNum = 0; setNum < credentialSets.size(); setNum++) {
+        for (const auto& option : credentialSets[setNum].options) {
+            for (const auto& id : credentialQueryIdsOf(option)) {
+                auto [entry, inserted] = credentialSetOfCredentialQuery.emplace(id, setNum);
+                if (!inserted && entry->second != setNum) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// Whether presenting presentedCredentialQueryIds, and one of the consolidated single-member options of each set
+// choosesConsolidatedOption marks, satisfies at most one document set of each use case and at least one use case, as
+// "Exactly one DocumentSet has to be satisfied" of a use case, and the mdoc "has to satisfy at least one UseCase"
+// (ISO/IEC DIS 18013-5:2026, 10.2.5). A consolidated option satisfies one document set of its use case only, as it is
+// consolidated only if no document request is shared between use cases, see getCredentialCombinations(). Options of
+// the same document requests, which offer a document request with `multiple` in one or several entries, see
+// memberAlternatives(), are one document set.
+bool DcqlResponse::satisfiesUseCaseRules(
+        const std::set<std::string>& presentedCredentialQueryIds,
+        const std::vector<bool>& choosesConsolidatedOption
+) const {
+    bool anyUseCaseSatisfied = false;
+    for (size_t setNum = 0; setNum < credentialSets.size(); setNum++) {
+        std::set<std::set<std::string>> satisfiedDocumentSets;
+        for (const auto& option : credentialSets[setNum].options) {
+            auto ids = credentialQueryIdsOf(option);
+            if (std::includes(presentedCredentialQueryIds.begin(), presentedCredentialQueryIds.end(),
+                              ids.begin(), ids.end())) {
+                satisfiedDocumentSets.insert(ids);
+            }
+        }
+        size_t numSatisfied = satisfiedDocumentSets.size() + (choosesConsolidatedOption[setNum] ? 1 : 0);
+        if (numSatisfied > 1) {
+            return false;
+        }
+        anyUseCaseSatisfied = anyUseCaseSatisfied || numSatisfied == 1;
+    }
+    return anyUseCaseSatisfied;
+}
+
+std::vector<Combination> DcqlResponse::getCredentialCombinations(bool useCaseRules) {
     std::vector<Combination> combinations;
 
+    // The documents chosen for a use case may satisfy a document set of another use case that shares a document
+    // request, which the picker can not prevent for an option consolidated from several single-member ones, as it
+    // offers their credentials in one entry, so they are not consolidated then
+    bool consolidate = !useCaseRules || !sharesCredentialQueriesBetweenSets();
+
     // First consolidate all single-member options into one...
-    std::vector<DcqlResponseCredentialSet> consolidatedCredentialSets = consolidateCredentialSets();
+    std::vector<DcqlResponseCredentialSet> consolidatedCredentialSets =
+            consolidate ? consolidateCredentialSets() : credentialSets;
+    // ...which consolidateSingleMemberOptions() puts first, if there were several
+    std::vector<bool> startsWithConsolidatedOption;
+    for (const auto& credentialSet : credentialSets) {
+        startsWithConsolidatedOption.push_back(consolidate && numSingleMemberOptions(credentialSet) > 1);
+    }
 
     // ...then explode all combinations
     std::vector<int> maxPaths;
@@ -525,21 +708,53 @@ std::vector<Combination> DcqlResponse::getCredentialCombinations() {
     int number = 0;
     for (const auto& pathCombination : pathCombinations) {
         std::vector<CombinationElement> elements;
+        std::set<std::string> presentedCredentialQueryIds;
+        std::vector<bool> choosesConsolidatedOption(consolidatedCredentialSets.size(), false);
+        // The picker entries of the credential queries presented so far
+        std::map<std::set<std::string>, std::set<PresentedMember>> presentedMembers;
+        bool offersCredentialQueriesConsistently = true;
         int credentialSetNum = 0;
         for (const auto& credentialSet : consolidatedCredentialSets) {
             bool omitDocumentSet = (pathCombination[credentialSetNum] == credentialSet.options.size());
             if (!omitDocumentSet) {
                 const auto& option = credentialSet.options[pathCombination[credentialSetNum]];
+                if (startsWithConsolidatedOption[credentialSetNum] && pathCombination[credentialSetNum] == 0) {
+                    choosesConsolidatedOption[credentialSetNum] = true;
+                } else {
+                    auto ids = credentialQueryIdsOf(option);
+                    presentedCredentialQueryIds.insert(ids.begin(), ids.end());
+                }
 
+                std::map<std::set<std::string>, std::set<PresentedMember>> optionMembers;
                 for (const auto& member : option.members) {
+                    optionMembers[credentialQueryIdsOf(member)].insert(presentedMemberOf(member));
+                }
+                for (const auto& member : option.members) {
+                    if (useCaseRules) {
+                        auto ids = credentialQueryIdsOf(member);
+                        auto presented = presentedMembers.find(ids);
+                        if (presented != presentedMembers.end()) {
+                            // A document request of the chosen document sets of several use cases is presented once,
+                            // in the same entries, not as one of its documents for one use case and all of them for
+                            // another, see memberAlternatives()
+                            offersCredentialQueriesConsistently = offersCredentialQueriesConsistently &&
+                                    presented->second == optionMembers[ids];
+                            continue;
+                        }
+                    }
                     std::vector<CredentialPresentment> cmatches;
                     for (const auto& match : member.matches) {
                         cmatches.push_back(CredentialPresentment(match.credential, match.claims, match.credentialQueryId));
                     }
                     elements.push_back(CombinationElement(cmatches));
                 }
+                presentedMembers.insert(optionMembers.begin(), optionMembers.end());
             }
             credentialSetNum++;
+        }
+        if (useCaseRules && (!offersCredentialQueriesConsistently ||
+                             !satisfiesUseCaseRules(presentedCredentialQueryIds, choosesConsolidatedOption))) {
+            continue;
         }
         combinations.push_back(Combination(number++, elements));
     }

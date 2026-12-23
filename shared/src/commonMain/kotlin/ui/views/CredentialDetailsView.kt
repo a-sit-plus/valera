@@ -31,7 +31,6 @@ import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.icon
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isEuPid
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.isMdl
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.uiLabel
-import at.asitplus.wallet.app.common.validation.ValidationOutcomeUi
 import org.jetbrains.compose.resources.stringResource
 import ui.composables.CredentialCardActionMenu
 import ui.composables.LabeledText
@@ -39,8 +38,6 @@ import ui.composables.Logo
 import ui.composables.PersonAttributeDetailCardHeading
 import ui.composables.PersonAttributeDetailCardHeadingIcon
 import ui.composables.ScreenHeading
-import ui.composables.TrustState
-import ui.composables.TrustStatusBanner
 import ui.composables.buttons.NavigateUpButton
 import ui.composables.credentials.EuPidCredentialView
 import ui.composables.credentials.GenericCredentialSummaryCardContent
@@ -48,9 +45,11 @@ import ui.composables.credentials.GenericMetadataCredentialView
 import ui.composables.credentials.MobileDrivingLicenceCredentialView
 import ui.composables.validation.ValidationBanner
 import ui.composables.validation.ValidationDetails
+import ui.composables.validation.ValidationPendingBanner
 import ui.models.CredentialFreshnessSummaryUiModel
 import ui.models.ResolvedCredential
 import ui.viewmodels.CredentialDetailsViewModel
+import ui.viewmodels.CredentialDetailsViewModel.StoredCredentialValidation
 
 @Composable
 fun CredentialDetailsView(
@@ -60,7 +59,6 @@ fun CredentialDetailsView(
     val credentialTimelinessesStates by vm.credentialTimelinessesStates.collectAsState()
     val credentialFreshnessSummary = credentialTimelinessesStates[vm.storeEntryId]
 
-    val trustState by vm.trustState.collectAsState()
     val validation by vm.validation.collectAsState()
 
     CredentialDetailsScaffold(
@@ -81,21 +79,16 @@ fun CredentialDetailsView(
     ) {
         storeEntry?.let {
             CredentialDetailsSummaryView(
-                trustState = trustState,
                 credential = it,
                 imageDecoder = vm.imageDecoder,
-                validation = validation?.outcome,
+                validation = validation,
             )
         } ?: Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            CircularProgressIndicator(
-                color = MaterialTheme.colorScheme.secondary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxSize(0.5f),
-            )
+            CircularProgressIndicator()
         }
     }
 }
@@ -150,9 +143,8 @@ fun CredentialDetailsScaffold(
 @Composable
 fun CredentialDetailsSummaryView(
     credential: ResolvedCredential,
-    trustState: TrustState,
     imageDecoder: (ByteArray) -> Result<ImageBitmap>,
-    validation: ValidationOutcomeUi? = null,
+    validation: StoredCredentialValidation?,
 ) {
     Column(modifier = Modifier.padding(horizontal = 8.dp)) {
         PersonAttributeDetailCardHeading(
@@ -164,12 +156,11 @@ fun CredentialDetailsSummaryView(
                 )
             },
         )
-        validation?.let {
-            ValidationBanner(it, modifier = Modifier.padding(vertical = 12.dp))
-        } ?: TrustStatusBanner(
-            trustState = trustState,
-            modifier = Modifier.padding(vertical = 12.dp)
-        )
+        // Nothing if the credential could not be validated at all, which has been logged
+        when (val outcome = validation?.outcome) {
+            null -> if (validation == null) ValidationPendingBanner(Modifier.padding(vertical = 12.dp))
+            else -> ValidationBanner(outcome, modifier = Modifier.padding(vertical = 12.dp))
+        }
         credential.scheme.let { s ->
             when {
                 s.isEuPid -> EuPidCredentialView(credential, imageDecoder)
@@ -179,11 +170,8 @@ fun CredentialDetailsSummaryView(
         }
         // No extra horizontal padding here: the enclosing Column already applies it, otherwise the cards
         // (technical data, status, contents, cnf) would be indented twice.
-        GenericCredentialSummaryCardContent(
-            credential = credential,
-            trustState = trustState
-        )
-        validation?.let { ValidationDetails(it) }
+        GenericCredentialSummaryCardContent(credential = credential)
+        validation?.outcome?.let { ValidationDetails(it) }
         Spacer(modifier = Modifier.height(16.dp))
     }
 }

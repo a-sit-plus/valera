@@ -1,5 +1,6 @@
 package ui.navigation
 
+import AppResetRequiredException
 import AppTestTags
 import ErrorHandlingOverrideException
 import androidx.compose.animation.EnterTransition
@@ -35,20 +36,24 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import at.asitplus.catchingUnwrapped
 import at.asitplus.valera.resources.Res
+import at.asitplus.valera.resources.capabilities_heading_dc_api
+import at.asitplus.valera.resources.info_text_capabilities_no_dc_api
 import at.asitplus.valera.resources.info_text_error_action_return_to_invoker
 import at.asitplus.valera.resources.refresh_snackbar_action
 import at.asitplus.valera.resources.refresh_snackbar_message_multiple
 import at.asitplus.valera.resources.refresh_snackbar_message_single
+import at.asitplus.valera.resources.snackbar_dc_api_permission_denied
+import at.asitplus.valera.resources.snackbar_dc_api_permission_denied_action
 import at.asitplus.valera.resources.snackbar_local_presentment_busy
 import at.asitplus.valera.resources.snackbar_local_presentment_cancel_action
 import at.asitplus.valera.resources.snackbar_reset_app_successfully
 import at.asitplus.wallet.app.common.ErrorService
 import at.asitplus.wallet.app.common.IntentState
-import at.asitplus.wallet.app.common.KeystoreService
 import at.asitplus.wallet.app.common.LoadingMessageKey
 import at.asitplus.wallet.app.common.SnackbarService
 import at.asitplus.wallet.app.common.WalletMain
 import at.asitplus.wallet.app.common.data.SettingsRepository
+import at.asitplus.wallet.app.common.dcapi.DigitalCredentialsPermission
 import at.asitplus.wallet.app.common.domain.platform.UrlOpener
 import at.asitplus.wallet.app.common.presentation.LocalPresentmentSessionCoordinator
 import at.asitplus.wallet.app.common.presentation.NfcDispatchSuppressionMode
@@ -56,9 +61,12 @@ import at.asitplus.wallet.app.common.presentation.NfcTransferState
 import at.asitplus.wallet.app.common.presentation.PresentmentCanceled
 import at.asitplus.wallet.app.common.thirdParty.at.asitplus.wallet.lib.data.uiLabelNonCompose
 import io.github.aakira.napier.Napier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.combineTransform
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.core.scope.Scope
 import ui.composables.BottomBar
@@ -69,11 +77,11 @@ import ui.navigation.routes.AuthenticationSuccessRoute
 import ui.navigation.routes.AuthenticationViewRoute
 import ui.navigation.routes.CredentialDetailsRoute
 import ui.navigation.routes.DCAPIPresentationViewRoute
+import ui.navigation.routes.DcApiNoticeRoute
 import ui.navigation.routes.ErrorRoute
 import ui.navigation.routes.HomeScreenRoute
 import ui.navigation.routes.InitializationRoute
 import ui.navigation.routes.LoadCredentialRoute
-import ui.navigation.routes.LoadingRoute
 import ui.navigation.routes.LocalPresentationAuthenticationConsentRoute
 import ui.navigation.routes.LogRoute
 import ui.navigation.routes.OnboardingInformationRoute
@@ -97,6 +105,7 @@ import ui.viewmodels.authentication.PresentationViewModel
 import ui.viewmodels.intents.SigningCredentialIntentViewModel
 import ui.viewmodels.intents.SigningPreloadIntentViewModel
 import ui.viewmodels.intents.SigningServiceIntentViewModel
+import ui.views.CapabilitiesNoticeView
 import ui.views.CredentialsView
 import ui.views.ErrorView
 import ui.views.InitializationView
@@ -255,6 +264,27 @@ fun WalletNavigation(
                 navigator.navigate(ErrorRoute)
             }
         }
+        this.launch {
+            // Initialization and onboarding replace the whole back stack, which would drop the details screen
+            walletMain.dcApiPermissionNotice.combineTransform(navController.currentBackStackEntryFlow) { notice, entry ->
+                val destination = entry.destination
+                val isSettingUp = destination.hasRoute<InitializationRoute>() ||
+                        destination.hasRoute<OnboardingStartRoute>() ||
+                        destination.hasRoute<OnboardingInformationRoute>()
+                if (notice && !isSettingUp) {
+                    emit(Unit)
+                }
+            }.collect {
+                walletMain.consumeDcApiPermissionNotice()
+                snackbarService.showSnackbar(
+                    text = getString(Res.string.snackbar_dc_api_permission_denied),
+                    actionLabel = getString(Res.string.snackbar_dc_api_permission_denied_action),
+                    duration = SnackbarDuration.Long,
+                ) {
+                    navigator.navigate(DcApiNoticeRoute)
+                }
+            }
+        }
     }
 }
 
@@ -379,7 +409,6 @@ private fun WalletNavHost(
             })
         }
         composable<OnboardingStartRoute> {
-            catchingUnwrapped { KeystoreService.checkKeyMaterialValid() }.onFailure { Napier.d(it) { "Deleted old Key" } }
             OnboardingStartView(
                 onClickStart = { navigator.navigate(OnboardingInformationRoute) },
                 onClickLogo = onClickLogo,
@@ -421,9 +450,9 @@ private fun WalletNavHost(
                     walletMain.appReady.emit(true)
                 }
                 walletMain.scope.launch {
-                    catchingUnwrapped { KeystoreService.checkKeyMaterialValid() }.onFailure {
-                        walletMain.errorService.emit(it)
-                    }
+                    catchingUnwrapped { walletMain.holderKeyManager.isValid() }
+                        .onSuccess { if (!it) walletMain.errorService.emit(AppResetRequiredException) }
+                        .onFailure { walletMain.errorService.emit(it) }
                 }
             }
         }
@@ -528,7 +557,6 @@ private fun WalletNavHost(
                         navigator.popToInvoker()
                     },
                     coroutineScope = walletMain.scope,
-                    walletMain.snackbarService,
                     onError = { e ->
                         activeSession?.let { session ->
                             localPresentmentSessionCoordinator.finishSession(
@@ -570,21 +598,15 @@ private fun WalletNavHost(
                         onSubmit = { credentialIdentifierInfos, _, _ ->
                             val host = backStackEntry.toRoute<LoadCredentialRoute>().host
                             navigator.popToInvoker()
-                            // Starting the authorization takes several requests before the browser opens
-                            walletMain.loadingStatusService.set(LoadingMessageKey.IssuingCredential)
-                            navigator.navigate(LoadingRoute(LoadingMessageKey.IssuingCredential))
-                            walletMain.scope.launch {
-                                try {
-                                    walletMain.provisioningService.startProvisioningWithAuthRequest(
-                                        credentialIssuer = host,
-                                        credentialIdentifierInfos = credentialIdentifierInfos,
-                                    )
-                                    walletMain.loadingStatusService.clear()
-                                    navigator.popToInvoker()
-                                } catch (e: Throwable) {
-                                    walletMain.loadingStatusService.clear()
-                                    walletMain.errorService.emit(e)
-                                }
+                            walletMain.launchCredentialIssuance(
+                                navigator = navigator,
+                                onFailure = { walletMain.errorService.emit(it) },
+                                onSuccess = { navigator.popToInvoker() },
+                            ) {
+                                walletMain.provisioningService.startProvisioningWithAuthRequest(
+                                    credentialIssuer = host,
+                                    credentialIdentifierInfos = credentialIdentifierInfos,
+                                )
                             }
                         },
                         onClickLogo = onClickLogo,
@@ -616,6 +638,26 @@ private fun WalletNavHost(
             localPresentmentSessionCoordinator = localPresentmentSessionCoordinator,
             intentState = intentState,
         )
+
+        composable<DcApiNoticeRoute> {
+            val permission by walletMain.capabilitiesService.dcApiPermission.collectAsState(null)
+            CapabilitiesNoticeView(
+                heading = stringResource(Res.string.capabilities_heading_dc_api),
+                info = stringResource(Res.string.info_text_capabilities_no_dc_api),
+                // Only a denial can be fixed by the user, so everything else counts as fulfilled
+                isFulfilled = permission?.let { it != DigitalCredentialsPermission.DENIED },
+                onOpenSettings = walletMain.platformAdapter::openDeviceSettings,
+                onRefresh = {
+                    walletMain.scope.launch(Dispatchers.IO) {
+                        walletMain.capabilitiesService.refreshStatus()
+                    }
+                },
+                onContinue = navigator::navigateBack,
+                onClickLogo = onClickLogo,
+                onClickSettings = { navigator.navigate(SettingsRoute) },
+                onNavigateUp = navigator::navigateBack,
+            )
+        }
 
         composable<SettingsRoute> { backStackEntry ->
             SettingsView(

@@ -30,8 +30,6 @@ fun DefaultPresentationGraphView(
     val spLocation = viewModel.route.recipientLocation
     val spName: String? = null
 
-    val authenticateAtRelyingParty = spLocation != "Local Presentation"
-
     val selectionProvider by viewModel.selectionProvider.collectAsState()
     val isSubmitting by viewModel.isSubmitting.collectAsState()
 
@@ -40,7 +38,7 @@ fun DefaultPresentationGraphView(
         serviceProviderLogo = null,
         serviceProviderNameLocalized = spName,
         serviceProviderLocationLocalized = spLocation,
-        authenticateAtRelyingParty = authenticateAtRelyingParty,
+        type = PresentationType.Remote(viewModel.preparationState.getOrThrow().request),
         onNavigateUp = onNavigateUp,
         onError = errorAction,
         onClickLogo = onClickLogo,
@@ -71,7 +69,6 @@ fun DefaultPresentationGraphView(
             null
         },
         trustListService = viewModel.trustListService,
-        request = viewModel.preparationState.getOrThrow().request,
         relyingPartyValidation = viewModel.relyingPartyValidation,
     )
 }

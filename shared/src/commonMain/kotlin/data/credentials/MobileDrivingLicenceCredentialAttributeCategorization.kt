@@ -1,6 +1,6 @@
 package data.credentials
 
-import at.asitplus.jsonpath.core.NormalizedJsonPath
+import at.asitplus.openid.dcql.DCQLClaimsPathPointer
 import at.asitplus.wallet.mdl.MobileDrivingLicenceDataElements
 import data.PersonalDataCategory
 
@@ -15,7 +15,7 @@ object MobileDrivingLicenceCredentialAttributeCategorization : CredentialAttribu
             MobileDrivingLicenceDataElements.PORTRAIT,
             MobileDrivingLicenceDataElements.PORTRAIT_CAPTURE_DATE,
             MobileDrivingLicenceDataElements.NATIONALITY,
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
 
         PersonalDataCategory.AgeData to listOf(
             MobileDrivingLicenceDataElements.AGE_OVER_12,
@@ -31,11 +31,11 @@ object MobileDrivingLicenceCredentialAttributeCategorization : CredentialAttribu
             MobileDrivingLicenceDataElements.AGE_OVER_68,
             MobileDrivingLicenceDataElements.AGE_BIRTH_YEAR,
             MobileDrivingLicenceDataElements.AGE_IN_YEARS,
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
 
         PersonalDataCategory.BirthData to listOf(
             MobileDrivingLicenceDataElements.BIRTH_PLACE,
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
 
         PersonalDataCategory.ResidenceData to listOf(
             MobileDrivingLicenceDataElements.RESIDENT_ADDRESS,
@@ -43,7 +43,7 @@ object MobileDrivingLicenceCredentialAttributeCategorization : CredentialAttribu
             MobileDrivingLicenceDataElements.RESIDENT_POSTAL_CODE,
             MobileDrivingLicenceDataElements.RESIDENT_COUNTRY,
             MobileDrivingLicenceDataElements.RESIDENT_STATE,
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
 
         PersonalDataCategory.AppearanceData to listOf(
             MobileDrivingLicenceDataElements.SEX,
@@ -51,11 +51,11 @@ object MobileDrivingLicenceCredentialAttributeCategorization : CredentialAttribu
             MobileDrivingLicenceDataElements.WEIGHT,
             MobileDrivingLicenceDataElements.EYE_COLOUR,
             MobileDrivingLicenceDataElements.HAIR_COLOUR,
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
 
         PersonalDataCategory.DrivingPermissions to listOf(
             MobileDrivingLicenceDataElements.DRIVING_PRIVILEGES, // TODO: extract data
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
 
         PersonalDataCategory.BiometricData to listOf(
             MobileDrivingLicenceDataElements.SIGNATURE_USUAL_MARK,
@@ -63,7 +63,7 @@ object MobileDrivingLicenceCredentialAttributeCategorization : CredentialAttribu
             MobileDrivingLicenceDataElements.BIOMETRIC_TEMPLATE_FACE,
             MobileDrivingLicenceDataElements.BIOMETRIC_TEMPLATE_IRIS,
             MobileDrivingLicenceDataElements.BIOMETRIC_TEMPLATE_SIGNATURE_SIGN,
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
 
         PersonalDataCategory.Metadata to listOf(
             MobileDrivingLicenceDataElements.DOCUMENT_NUMBER,
@@ -74,9 +74,9 @@ object MobileDrivingLicenceCredentialAttributeCategorization : CredentialAttribu
             MobileDrivingLicenceDataElements.ISSUING_JURISDICTION,
             MobileDrivingLicenceDataElements.ADMINISTRATIVE_NUMBER,
             MobileDrivingLicenceDataElements.UN_DISTINGUISHING_SIGN, // TODO: extract data
-        ).map { NormalizedJsonPath() + it to null },
+        ).map { DCQLClaimsPathPointer(it) to null },
     ),
     allAttributes = MobileDrivingLicenceDataElements.ALL_ELEMENTS.map {
-        NormalizedJsonPath() + it
+        DCQLClaimsPathPointer(it)
     },
 )

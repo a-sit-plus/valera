@@ -4,13 +4,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import at.asitplus.openid.RequestParametersFrom
 import at.asitplus.wallet.lib.agent.DCQLMatchingResult
+import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
+import at.asitplus.wallet.lib.openid.calcDcApiId
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.scope.Scope
 
-@OptIn(ExperimentalComposeUiApi::class)
 @ExperimentalMaterial3Api
 @Composable
 fun DCAPIPresentationGraphView(
@@ -34,30 +34,38 @@ fun DCAPIPresentationGraphView(
         return onError(it)
     }
 
-    val spName = dcApiRequest.callingPackageName
     val spLocation = dcApiRequest.callingOrigin
-
-    val authenticateAtRelyingParty = spLocation != "Local Presentation"
 
     val matchingResult by viewModel.selectionProvider.collectAsState()
     val isSubmitting by viewModel.isSubmitting.collectAsState()
     val queryMatchingResult = (matchingResult as? UiStateSuccess)?.value
         ?.selectionProvider?.queryMatchingResult
-    val selectedCredentialQueryIds = if (dcApiRequest.credentialIds?.isNotEmpty() == true) {
-        (queryMatchingResult as? DCQLMatchingResult)
-            ?.toFixedDcApiSubmissions(credentialQuerySelections) { it.getDcApiId() }
-            ?.getOrNull()
-            ?.keys
-            .orEmpty()
+    // The queries of the selection flow, see PresentationBuilderRequest, the system selected credentials for
+    val selectedQueryKeys = if (dcApiRequest.credentialIds?.isNotEmpty() == true) {
+        when (queryMatchingResult) {
+            is DCQLMatchingResult -> queryMatchingResult
+                .toFixedDcApiSubmissions(credentialQuerySelections) { it.calcDcApiId() }
+                .getOrNull()?.keys?.map { it.string }
+
+            is IsoDeviceRetrievalMatchingResult -> queryMatchingResult
+                .toFixedDcApiSubmissions(
+                    credentialQuerySelections = credentialQuerySelections,
+                    dcApiId = { it.calcDcApiId() },
+                    issuerSignedElements = { it.issuerSignedElements() },
+                )
+                .getOrNull()?.keys?.map { it.toQueryKey() }
+
+            null -> null
+        }.orEmpty().toSet()
     } else {
         emptySet()
     }
     PresentationGraphView(
         koinScope = koinScope,
         serviceProviderLogo = null,
-        serviceProviderNameLocalized = spName,
+        // The calling app, e.g. a browser, is no name of the relying party, see PresentationType.callingApp
+        serviceProviderNameLocalized = null,
         serviceProviderLocationLocalized = spLocation,
-        authenticateAtRelyingParty = authenticateAtRelyingParty,
         onNavigateUp = onNavigateUp,
         onError = onError,
         onClickLogo = onClickLogo,
@@ -88,12 +96,13 @@ fun DCAPIPresentationGraphView(
             is RequestParametersFrom.IsoMdocDcApi -> null
         },
         presentationRequest = queryMatchingResult?.presentationRequest,
-        credentialQueryIdsSelectedForPresentation = selectedCredentialQueryIds,
+        queryKeysSelectedForPresentation = selectedQueryKeys,
         showStartRoute = showStartRoute,
+        // a request parameters object, as the exhaustive check of its variants above tells
+        type = PresentationType.Remote(dcApiRequest),
         fixedCredentialSelection = dcApiRequest.credentialIds?.isNotEmpty() == true,
         fixedCredentialQuerySelections = credentialQuerySelections,
         trustListService = viewModel.trustListService,
-        request = dcApiRequest,
         relyingPartyValidation = (matchingResult as? UiStateSuccess)?.value?.relyingPartyValidation,
     )
 }

@@ -36,6 +36,17 @@ data class RelyingPartyValidationUi(
     val registrationVerified: Boolean
         get() = !registrationMissing && registrationCertificates.all { it.accepted }
 
+    /**
+     * The name the registration certificate gives the relying party: its trade name, or else its legal name, whether
+     * or not the certificate has been verified, see [accepted].
+     */
+    val registeredName: String?
+        get() = registration?.let { it.name ?: it.subjectName }
+
+    /** Whether the report has been accepted, which verifies the registration of the relying party too. */
+    val accepted: Boolean
+        get() = outcome?.accepted == true
+
     /** Whether the request is not signed, so that its sender could not be authenticated. */
     val unsigned: Boolean
         get() = outcome?.root?.takeIf { it.kind == ArtifactKind.REQUEST_OBJECT }
@@ -66,17 +77,22 @@ data class RelyingPartyValidationUi(
 
 @Serializable
 data class WrpDisplayInfo(
+    /** The trade name, common name, or service name of the relying party. */
     val name: String?,
     val purpose: List<WrpLangString>?,
     val country: String?,
     val infoUri: String?,
     val supportUri: String?,
+    /** The legal name of the relying party, or the given and family name of a natural person. */
+    val subjectName: String? = null,
 )
 
 private fun WrpPayload.toDisplayInfo() = WrpDisplayInfo(
-    name = name,
+    name = name?.takeIf { it.isNotBlank() },
     purpose = purpose,
     country = country,
     infoUri = infoUri,
     supportUri = supportUri,
+    subjectName = subjectLegalNames?.firstOrNull { it.isNotBlank() }
+        ?: listOfNotNull(subjectGivenName, subjectFamilyName).joinToString(" ").takeIf { it.isNotBlank() },
 )

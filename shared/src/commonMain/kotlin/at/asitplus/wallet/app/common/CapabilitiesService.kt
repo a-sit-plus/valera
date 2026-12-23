@@ -5,6 +5,7 @@ import at.asitplus.authcheckkit.BiometricSecurityClass
 import at.asitplus.catchingUnwrapped
 import at.asitplus.signum.indispensable.josef.io.joseCompliantSerializer
 import at.asitplus.wallet.app.common.Configuration.DATASTORE_CAPABILITIES_ATTESTATION
+import at.asitplus.wallet.app.common.dcapi.DigitalCredentialsPermission
 import data.storage.DataStoreService
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsBytes
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.shareIn
 import ui.navigation.routes.RoutePrerequisites
 
 interface CapabilitiesService {
+    /** Emits the current DC API permission initially and on every [refreshStatus]. */
+    val dcApiPermission: Flow<DigitalCredentialsPermission>
     fun getDeviceStatus(): Flow<CapabilitiesData?>
     suspend fun refreshStatus()
     suspend fun reset()
@@ -30,7 +33,7 @@ interface CapabilitiesService {
 }
 
 class RealCapabilitiesService(
-    private val keyStoreService: KeystoreService,
+    private val keystoreCapabilitiesChecker: KeystoreCapabilitiesChecker,
     private val dataStoreService: DataStoreService,
     private val platformAdapter: PlatformAdapter,
     private val httpService: HttpService,
@@ -60,6 +63,10 @@ class RealCapabilitiesService(
         .onStart { emit(Unit) }
         .map { platformAdapter.getCameraPermission() }
 
+    override val dcApiPermission: Flow<DigitalCredentialsPermission> = refreshTrigger
+        .onStart { emit(Unit) }
+        .map { platformAdapter.getDigitalCredentialsPermission() }
+
     val flows = listOf(
         deviceLockStatus,
         biometryEnrolledStatus,
@@ -79,7 +86,6 @@ class RealCapabilitiesService(
                     it[3] as Boolean,
                     it[4] as Boolean,
                     it[5]
-
                 )
             }.getOrNull()
         }
@@ -99,13 +105,13 @@ class RealCapabilitiesService(
         onFailure = { it.isTlsError() },
     )
 
-    private suspend fun getSignerStatus() = keyStoreService.testSigner()
+    private suspend fun getSignerStatus() = keystoreCapabilitiesChecker.testSigner()
 
     private suspend fun getAttestationStatus(): Boolean =
         getAttestationPreference().onSuccess {
             return true
         }.onFailure {
-            return keyStoreService.testAttestation().also { setAttestationPreference(it) }
+            return keystoreCapabilitiesChecker.testAttestation().also { setAttestationPreference(it) }
         }.getOrElse {
             return false
         }

@@ -8,15 +8,16 @@ import at.asitplus.catchingUnwrapped
 import at.asitplus.openid.TransactionDataBase64Url
 import at.asitplus.wallet.app.common.WalletMain
 import at.asitplus.wallet.lib.agent.CredentialMatchingResult
+import at.asitplus.wallet.lib.agent.DCQLMatchingResult
 import at.asitplus.wallet.lib.agent.IsoDeviceRetrievalMatchingResult
 import at.asitplus.wallet.lib.agent.SubjectCredentialStore
 import at.asitplus.wallet.lib.data.CredentialPresentation
-import at.asitplus.wallet.lib.data.CredentialPresentation.*
+import at.asitplus.wallet.lib.data.CredentialPresentation.IsoDeviceRetrievalPresentation
 import at.asitplus.wallet.lib.data.CredentialPresentationRequest
 import at.asitplus.wallet.lib.ktor.openid.OpenId4VpKtorHolder
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.launch
-import ui.presentation.hasUnsatisfiedDocumentRequest
+import ui.presentation.cannotBeSatisfied
 
 abstract class AuthenticationViewModel(
     val spName: String?,
@@ -52,28 +53,23 @@ abstract class AuthenticationViewModel(
             return
         }
 
-        when (val matching = matchingCredentials) {
-            is at.asitplus.wallet.lib.agent.DCQLMatchingResult -> {
-                matching.matchingResult.toDefaultSubmission(matching.presentationRequest.dcqlQuery)
-                // TODO: create default selection?
-                // matching fails if query is not satisfiable, so we know that selection is the next step
-                viewState = AuthenticationViewState.Selection
-            }
-
-            is IsoDeviceRetrievalMatchingResult -> viewState =
-                if (matching.matchingResult.hasUnsatisfiedDocumentRequest()) {
-                    AuthenticationViewState.NoMatchingCredential
-                } else {
-                    AuthenticationViewState.Selection
-                }
-
+        val cannotBeSatisfied = when (val matching = matchingCredentials) {
+            is DCQLMatchingResult -> matching.matchingResult.cannotBeSatisfied()
+            is IsoDeviceRetrievalMatchingResult -> matching.matchingResult.cannotBeSatisfied()
+        }
+        viewState = if (cannotBeSatisfied) {
+            AuthenticationViewState.NoMatchingCredential
+        } else {
+            AuthenticationViewState.Selection
         }
     }
 
-    fun confirmSelection(credentialPresentationSubmissions: CredentialPresentationSubmissions<SubjectCredentialStore.StoreEntry>?) {
+    fun confirmSelection(
+        credentialPresentationSubmissions: CredentialPresentationSubmissions<SubjectCredentialStore.StoreEntry>
+    ) {
         walletMain.scope.launch {
             finalizeAuthorization(
-                when(credentialPresentationSubmissions) {
+                when (credentialPresentationSubmissions) {
                     is DCQLCredentialSubmissions -> CredentialPresentation.DCQLPresentation(
                         presentationRequest = presentationRequest as CredentialPresentationRequest.DCQLRequest,
                         credentialQuerySubmissions = credentialPresentationSubmissions.credentialQuerySubmissions
@@ -81,21 +77,8 @@ abstract class AuthenticationViewModel(
 
                     is IsoDeviceRequestCredentialSubmissions -> IsoDeviceRetrievalPresentation(
                         presentationRequest = presentationRequest as CredentialPresentationRequest.IsoDeviceRetrieval,
-                        submissions = credentialPresentationSubmissions.submissions,
+                        docRequestSubmissions = credentialPresentationSubmissions.docRequestSubmissions,
                     )
-
-                    null -> when(val it = presentationRequest) {
-                        is CredentialPresentationRequest.DCQLRequest -> DCQLPresentation(
-                            presentationRequest = it,
-                            credentialQuerySubmissions = null
-                        )
-
-                        is CredentialPresentationRequest.IsoDeviceRetrieval -> IsoDeviceRetrievalPresentation(
-                            presentationRequest = it,
-                            submissions = null,
-                        )
-
-                    }
                 }
             )
         }

@@ -1,25 +1,47 @@
 name: Publish Android App
 on: workflow_dispatch
+concurrency:
+  group: publish-android-google-play
+  cancel-in-progress: false
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted", "android"]' || '["ubuntu-latest"]') }}
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/iosApp/Gemfile
     steps:
       - name: Common setup
-        uses: a-sit-plus/internal-workflows/.github/actions/common-setup@xcode-26
-      - name: Build apk
-        run: ./gradlew :androidApp:assemble
+        uses: a-sit-plus/internal-workflows/.github/actions/common-setup@main
+      - name: Set up Ruby gems
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+      - name: Build with next version code and publish to Google Play internal testing
+        run: bundle exec fastlane android deploy
+        working-directory: androidApp
         env:
           ANDROID_CERT_PASSWORD: ${{ secrets.ANDROID_CERT_PASSWORD }}
           CI: true
+          FASTLANE_OPT_OUT_USAGE: true
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
       - name: Upload apk debug
+        if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: Wallet App Android (debug)
           path: |
             androidApp/build/outputs/apk/debug/*.apk
       - name: Upload apk release
+        if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: Wallet App Android (release)
           path: |
             androidApp/build/outputs/apk/release/*.apk
+      - name: Upload release app bundle
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wallet App Android (Google Play)
+          path: androidApp/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
